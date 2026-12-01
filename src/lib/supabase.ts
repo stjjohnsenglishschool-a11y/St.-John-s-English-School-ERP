@@ -1,24 +1,54 @@
 import { createClient } from '@supabase/supabase-js'
 
-const rawUrl = (
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_URL) ||
-  'https://dbliogptcikqyzkbqnus.supabase.co'
-)
-  .toString()
-  .replace(/^["']|["']$/g, '')
-  .trim()
-  .replace(/\/+$/, '')
-
-const rawKey = (
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) ||
+const FALLBACK_SUPABASE_URL = 'https://dbliogptcikqyzkbqnus.supabase.co'
+const FALLBACK_SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRibGlvZ3B0Y2lrcXl6a2JxbnVzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIyNzg2NjMsImV4cCI6MjA5Nzg1NDY2M30.c-lU8C9ZScHMIIWJ-NCxqKNF1WVJqLsm3dQVQlclKdI'
-)
-  .toString()
-  .replace(/^["']|["']$/g, '')
-  .trim()
 
-export const SUPABASE_URL = rawUrl
-export const SUPABASE_ANON_KEY = rawKey
+function resolveSupabaseUrl(): string {
+  const envVal =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_SUPABASE_URL
+      : undefined
+  if (typeof envVal !== 'string') return FALLBACK_SUPABASE_URL
+  const cleaned = envVal.replace(/^["'\s]+|["'\s]+$/g, '').replace(/\/+$/, '')
+  if (!cleaned || /MY_SUPABASE|PLACEHOLDER|YOUR_|UNDEFINED|NULL/i.test(cleaned)) {
+    return FALLBACK_SUPABASE_URL
+  }
+  try {
+    const parsed = new URL(cleaned)
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.hostname &&
+      parsed.hostname.includes('.') &&
+      (!parsed.pathname || parsed.pathname === '/')
+    ) {
+      return parsed.origin
+    }
+  } catch {
+    // Fall back to default URL when env value has an invalid URL or path
+  }
+  return FALLBACK_SUPABASE_URL
+}
+
+function resolveSupabaseKey(): string {
+  const envVal =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_SUPABASE_ANON_KEY
+      : undefined
+  if (typeof envVal !== 'string') return FALLBACK_SUPABASE_ANON_KEY
+  const cleaned = envVal.replace(/^["'\s]+|["'\s]+$/g, '')
+  if (
+    !cleaned ||
+    /MY_SUPABASE|PLACEHOLDER|YOUR_|UNDEFINED|NULL/i.test(cleaned) ||
+    cleaned.split('.').length < 3
+  ) {
+    return FALLBACK_SUPABASE_ANON_KEY
+  }
+  return cleaned
+}
+
+export const SUPABASE_URL = resolveSupabaseUrl()
+export const SUPABASE_ANON_KEY = resolveSupabaseKey()
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
 
@@ -418,8 +448,9 @@ export async function resilientUpsert(
  * Fetch all records directly from Supabase (Live Source of Truth)
  */
 export async function fetchSupabaseTable<T = any>(tableName: string): Promise<T[]> {
+  const cleanTable = String(tableName || '').trim()
   // Purge any stale employee local storage caches to prevent stale data display
-  if (typeof window !== 'undefined' && window.localStorage && (tableName === 'employee_master' || tableName === 'employees')) {
+  if (typeof window !== 'undefined' && window.localStorage && (cleanTable === 'employee_master' || cleanTable === 'employees')) {
     try {
       localStorage.removeItem('sjes_table_employee_master')
       localStorage.removeItem('sjes_table_employees')
@@ -428,14 +459,14 @@ export async function fetchSupabaseTable<T = any>(tableName: string): Promise<T[
   }
 
   try {
-    const { data, error } = await supabase.from(tableName).select('*')
+    const { data, error } = await supabase.from(cleanTable).select('*')
     if (error) {
-      console.error(`Supabase query error for table ${tableName}:`, error.message)
+      console.error(`Supabase query error for table ${cleanTable}:`, error.message)
       throw new Error(error.message)
     }
     return (data || []) as T[]
   } catch (err: any) {
-    console.error(`Fetch failure for table ${tableName}:`, err)
+    console.error(`Fetch failure for table ${cleanTable}:`, err)
     throw err
   }
 }
