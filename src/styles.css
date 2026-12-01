@@ -1450,36 +1450,152 @@ button.logout-action-btn svg {
    Uses the 5 clean chromatic artwork assets from /assets/aistudio/
    ============================================================================ */
 
-/* 1. App-wide luminous pearlescent feather-glow canvas */
+/* 1. App-wide clean canvas (never override fixed/sticky positioning of children!) */
 .app {
-  position: relative;
+  min-height: 100vh;
   background:
-    radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.12), transparent 36%),
-    radial-gradient(circle at 88% 12%, rgba(236, 72, 153, 0.10), transparent 38%),
-    radial-gradient(circle at 75% 88%, rgba(139, 92, 246, 0.10), transparent 40%),
-    linear-gradient(135deg, #f4f9ff 0%, #f7f4ff 52%, #fff5f9 100%);
+    radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.14), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(236, 72, 153, 0.12), transparent 38%),
+    radial-gradient(circle at 75% 88%, rgba(139, 92, 246, 0.12), transparent 40%),
+    linear-gradient(135deg, #f3f8ff 0%, #f6f3ff 52%, #fff4f8 100%);
 }
-.app::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  background-image: url('/assets/aistudio/image_c160d4b8.png');
-  background-size: cover;
-  background-position: center;
-  opacity: 0.08;
-  filter: saturate(1.18) brightness(1.06);
-  pointer-events: none;
-  z-index: 0;
+
+/* Guarantee fixed & sticky layout positions so zero top gap ever occurs */
+.masthead {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 70 !important;
 }
-.app > * {
-  position: relative;
-  z-index: 1;
+.sidebar {
+  position: fixed !important;
+  left: 0 !important;
+  top: 88px !important;
+  bottom: 0 !important;
+  z-index: 58 !important;
+}
+.app .contextbar {
+  position: sticky !important;
+  top: 88px !important;
+  z-index: 50 !important;
+}
+@media (max-width: 900px) {
+  .sidebar {
+    top: 72px !important;
+  }
+  .app .contextbar {
+    top: 72px !important;
+  }
+}
+
+/* Centered Modal Overlay for both .modal-bg and .modal-backdrop */
+.modal-bg,
+.modal-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1100 !important;
+  padding: 20px !important;
+  background: rgba(8, 20, 44, 0.72) !important;
+  backdrop-filter: blur(7px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow-y: auto !important;
+}
+.modal-card {
+  width: min(820px, 95vw);
+  max-height: 90vh;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 25px 70px rgba(4, 18, 48, 0.38);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #d0deef;
+  margin: auto;
+}
+.multi-section-modal,
+.record-modal {
+  margin: auto;
+}
+
+/* Student & Studio Pagination Bar and Action Buttons */
+.pagination-bar {
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #dce6f3;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: #1e3a6e;
+  font-size: 13px;
+  font-weight: 600;
+}
+.page-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.page-controls button {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f3661;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+}
+.page-controls button:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+}
+.current-page {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 800;
+  font-size: 12px;
+}
+.action-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #dbe4f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #1e40af;
+  display: inline-grid;
+  place-items: center;
+  transition: all 0.15s ease;
+}
+.action-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  transform: translateY(-1px);
+}
+.action-btn.delete-btn {
+  color: #dc2626;
+  background: #fff5f5;
+  border-color: #fecaca;
+}
+.action-btn.delete-btn:hover {
+  background: #fee2e2;
+  border-color: #f87171;
 }
 
 /* 2. Masthead with chromatic ink glow & frosted controls */
 .masthead {
   background:
-    linear-gradient(108deg, rgba(5, 16, 48, 0.90) 0%, rgba(16, 26, 72, 0.84) 55%, rgba(44, 18, 82, 0.86) 100%),
+    linear-gradient(108deg, rgba(5, 16, 48, 0.82) 0%, rgba(16, 26, 72, 0.68) 55%, rgba(44, 18, 82, 0.58) 100%),
     url('/assets/aistudio/image_5272d4bc.png') center / cover no-repeat;
   border-bottom: 2px solid transparent;
   border-image: linear-gradient(90deg, #38bdf8, #8b5cf6, #ec4899, #f59e0b) 1;
@@ -1504,53 +1620,56 @@ button.logout-action-btn svg {
   border-color: rgba(255, 255, 255, 0.4);
 }
 
-/* 3. Sidebar & Context Bar translucent iridescent glass */
+/* 3. Sidebar & Context Bar with front chromatic card accents */
 .sidebar {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(16px);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 245, 255, 0.88) 70%, rgba(253, 242, 248, 0.82) 100%),
+    url('/assets/aistudio/image_c160d4b8.png') bottom center / cover no-repeat;
   border-right: 1px solid rgba(199, 214, 240, 0.85);
-  overflow: hidden;
-}
-.sidebar::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: url('/assets/aistudio/image_c160d4b8.png');
-  background-size: cover;
-  background-position: bottom center;
-  opacity: 0.09;
-  pointer-events: none;
-  z-index: 0;
-}
-.sidebar > * {
-  position: relative;
-  z-index: 1;
 }
 .sidebar-link.active,
 .side-group-button.active {
-  background: linear-gradient(100deg, rgba(224, 242, 254, 0.92), rgba(243, 232, 255, 0.92), rgba(253, 242, 248, 0.92));
+  background:
+    linear-gradient(100deg, rgba(15, 32, 75, 0.82), rgba(59, 29, 110, 0.65)),
+    url('/assets/aistudio/image_c160d4b8.png') center / cover no-repeat !important;
+  color: #ffffff !important;
   border: 1px solid rgba(196, 181, 253, 0.55);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.08);
+  box-shadow: 0 6px 14px rgba(59, 29, 110, 0.18);
+}
+.sidebar-link.active .sidebar-icon,
+.side-group-button.active .sidebar-icon,
+.side-group-button.active .side-chevron {
+  color: #7dd3fc !important;
 }
 .side-submenu button.active {
-  background: linear-gradient(100deg, rgba(232, 240, 255, 0.95), rgba(245, 235, 255, 0.95));
+  background: linear-gradient(100deg, rgba(224, 242, 254, 0.95), rgba(243, 232, 255, 0.95));
 }
 .sidebar-help {
   background:
-    linear-gradient(125deg, rgba(255, 251, 244, 0.92), rgba(255, 241, 248, 0.9)),
+    linear-gradient(115deg, rgba(10, 24, 62, 0.78), rgba(64, 22, 88, 0.52)),
     url('/assets/aistudio/image_c160d4b8.png') center / cover no-repeat;
-  border-color: #f3d0fe;
+  border-color: rgba(244, 114, 182, 0.45);
+  color: #ffffff !important;
+}
+.sidebar-help b {
+  color: #ffffff !important;
+}
+.sidebar-help small {
+  color: #e0f2fe !important;
+}
+.sidebar-help > svg {
+  color: #fde68a !important;
 }
 .app .contextbar {
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.90);
   backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(203, 218, 240, 0.8);
+  border-bottom: 1px solid rgba(203, 218, 240, 0.85);
 }
 
 /* 4. Portal Login full-bleed chromatic artwork & frosted glass shell */
 .auth-page {
   background:
-    linear-gradient(135deg, rgba(10, 22, 58, 0.72) 0%, rgba(36, 20, 78, 0.62) 55%, rgba(16, 48, 80, 0.68) 100%),
+    linear-gradient(135deg, rgba(10, 22, 58, 0.58) 0%, rgba(36, 20, 78, 0.46) 55%, rgba(16, 48, 80, 0.54) 100%),
     url('/assets/aistudio/image_c160d4b8.png') center / cover no-repeat;
 }
 .auth-orb {
@@ -1559,14 +1678,14 @@ button.logout-action-btn svg {
 }
 .auth-shell {
   border: 1px solid rgba(255, 255, 255, 0.45);
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(20px);
   box-shadow: 0 35px 100px rgba(7, 17, 46, 0.45);
 }
 .auth-shell aside,
 .auth-brand-panel {
   background:
-    linear-gradient(150deg, rgba(7, 19, 54, 0.88) 0%, rgba(28, 22, 74, 0.76) 58%, rgba(45, 16, 74, 0.66) 100%),
+    linear-gradient(150deg, rgba(7, 19, 54, 0.72) 0%, rgba(28, 22, 74, 0.54) 58%, rgba(45, 16, 74, 0.36) 100%),
     url('/assets/aistudio/image_aa9c8dca.png') center / cover no-repeat;
 }
 .auth-submit {
@@ -1578,7 +1697,7 @@ button.logout-action-btn svg {
   transform: translateY(-1px);
 }
 
-/* 5. Unified Chromatic Hero Banners Across ALL Modules & Sections */
+/* 5. Unified Front Chromatic Hero Banners Across ALL Modules & Sections */
 .dashboard-heading,
 .module-hero,
 .page-head,
@@ -1586,24 +1705,24 @@ button.logout-action-btn svg {
   position: relative;
   overflow: hidden;
   border-radius: 16px !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  border-left: 1px solid rgba(255, 255, 255, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.42) !important;
   padding: 24px 28px !important;
   margin-bottom: 18px !important;
-  min-height: 126px !important;
+  min-height: 128px !important;
   color: #ffffff;
   background-color: #0b1e48;
   background-size: cover !important;
   background-position: center !important;
-  box-shadow: 0 14px 34px rgba(15, 31, 74, 0.16) !important;
+  box-shadow: 0 14px 34px rgba(15, 31, 74, 0.18) !important;
 }
 .dashboard-heading {
-  min-height: 148px !important;
+  min-height: 152px !important;
   padding: 28px 32px !important;
   align-items: center;
   margin-bottom: 0 !important;
   background-image:
-    linear-gradient(108deg, rgba(6, 20, 56, 0.90) 0%, rgba(16, 28, 74, 0.78) 54%, rgba(30, 20, 68, 0.42) 100%),
+    linear-gradient(105deg, rgba(6, 20, 56, 0.74) 0%, rgba(16, 28, 74, 0.48) 52%, rgba(30, 20, 68, 0.16) 100%),
     url('/assets/aistudio/image_aa9c8dca.png');
 }
 .page-head::after {
@@ -1617,21 +1736,21 @@ button.logout-action-btn svg {
   z-index: 2;
 }
 
-/* Default artwork for module-hero / page-head */
+/* Default vivid front artwork for module-hero / page-head */
 .module-hero,
 .page-head {
   background-image:
-    linear-gradient(108deg, rgba(6, 20, 56, 0.90) 0%, rgba(18, 28, 72, 0.76) 56%, rgba(44, 22, 82, 0.42) 100%),
+    linear-gradient(105deg, rgba(6, 20, 56, 0.76) 0%, rgba(18, 28, 72, 0.48) 54%, rgba(44, 22, 82, 0.16) 100%),
     url('/assets/aistudio/image_c160d4b8.png');
 }
 
-/* Tailored artwork per ERP Section & Module Group */
+/* Tailored vivid front artwork per ERP Section & Module Group */
 main[data-active-group="Master Setup"] .module-hero,
 main[data-active-group="Master Setup"] .page-head,
 main[data-active-group="ID Cards"] .module-hero,
 main[data-active-group="ID Cards"] .page-head {
   background-image:
-    linear-gradient(108deg, rgba(8, 21, 58, 0.88) 0%, rgba(28, 28, 82, 0.72) 55%, rgba(88, 28, 94, 0.36) 100%),
+    linear-gradient(105deg, rgba(8, 21, 58, 0.74) 0%, rgba(28, 28, 82, 0.46) 54%, rgba(88, 28, 94, 0.15) 100%),
     url('/assets/aistudio/image_c160d4b8.png');
 }
 
@@ -1642,7 +1761,7 @@ main[data-active-group="Assets & Inventory"] .page-head,
 main[data-active-group="Communication"] .module-hero,
 main[data-active-group="Communication"] .page-head {
   background-image:
-    linear-gradient(108deg, rgba(7, 20, 52, 0.88) 0%, rgba(15, 36, 68, 0.74) 55%, rgba(12, 74, 96, 0.38) 100%),
+    linear-gradient(105deg, rgba(7, 20, 52, 0.76) 0%, rgba(15, 36, 68, 0.48) 54%, rgba(12, 74, 96, 0.16) 100%),
     url('/assets/aistudio/image_6eb70a3b.png');
 }
 
@@ -1652,7 +1771,7 @@ main[data-active-group="Academics"] .module-hero,
 main[data-active-group="Academics"] .page-head,
 .bv-studio-hero {
   background-image:
-    linear-gradient(108deg, rgba(10, 18, 52, 0.89) 0%, rgba(26, 20, 64, 0.74) 55%, rgba(14, 52, 72, 0.38) 100%),
+    linear-gradient(105deg, rgba(10, 18, 52, 0.76) 0%, rgba(26, 20, 64, 0.48) 54%, rgba(14, 52, 72, 0.16) 100%),
     url('/assets/aistudio/image_5d1d344d.png');
 }
 
@@ -1661,7 +1780,7 @@ main[data-active-group="HR"] .page-head,
 main[data-active-group="Administration"] .module-hero,
 main[data-active-group="Administration"] .page-head {
   background-image:
-    linear-gradient(108deg, rgba(8, 17, 52, 0.90) 0%, rgba(32, 20, 74, 0.76) 55%, rgba(18, 66, 98, 0.38) 100%),
+    linear-gradient(105deg, rgba(8, 17, 52, 0.76) 0%, rgba(32, 20, 74, 0.48) 54%, rgba(18, 66, 98, 0.16) 100%),
     url('/assets/aistudio/image_5272d4bc.png');
 }
 
@@ -1669,7 +1788,7 @@ main[data-active-group="Reports"] .module-hero,
 main[data-active-group="Reports"] .page-head,
 main[data-active-module="reports_analytics"] .module-hero {
   background-image:
-    linear-gradient(108deg, rgba(7, 19, 54, 0.90) 0%, rgba(22, 24, 72, 0.74) 54%, rgba(40, 22, 78, 0.38) 100%),
+    linear-gradient(105deg, rgba(7, 19, 54, 0.76) 0%, rgba(22, 24, 72, 0.46) 54%, rgba(40, 22, 78, 0.16) 100%),
     url('/assets/aistudio/image_aa9c8dca.png');
 }
 
@@ -1680,6 +1799,7 @@ main[data-active-module="reports_analytics"] .module-hero {
 .bv-studio-hero .overline {
   color: #fde68a !important;
   letter-spacing: 1.5px;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
 }
 .dashboard-heading h1,
 .module-hero h1,
@@ -1688,19 +1808,20 @@ main[data-active-module="reports_analytics"] .module-hero {
 .bv-studio-hero h1,
 .bv-studio-hero h2 {
   color: #ffffff !important;
-  text-shadow: 0 2px 12px rgba(4, 10, 32, 0.35);
+  text-shadow: 0 2px 14px rgba(4, 10, 32, 0.55);
 }
 .dashboard-heading p,
 .module-hero .hero-left p,
 .page-head p,
 .bv-studio-hero p {
-  color: rgba(235, 244, 255, 0.92) !important;
+  color: #f0f7ff !important;
+  text-shadow: 0 1px 8px rgba(4, 10, 32, 0.45);
 }
 .module-hero .count-badge,
 .page-head .page-count-inline {
-  background: rgba(255, 255, 255, 0.16) !important;
+  background: rgba(15, 23, 42, 0.45) !important;
   color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.42);
   backdrop-filter: blur(8px);
 }
 .page-head .page-count-inline {
@@ -1710,10 +1831,10 @@ main[data-active-module="reports_analytics"] .module-hero {
   font-weight: 700;
 }
 .dashboard-actions button:not(.primary) {
-  background: rgba(255, 255, 255, 0.93);
+  background: rgba(255, 255, 255, 0.95);
   color: #0f254a;
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow: 0 6px 16px rgba(5, 14, 40, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 6px 16px rgba(5, 14, 40, 0.22);
 }
 .dashboard-actions button:not(.primary):hover {
   background: #ffffff;
@@ -1724,15 +1845,15 @@ main[data-active-module="reports_analytics"] .module-hero {
 .page-head > button,
 .record-modal > footer button.save {
   background: linear-gradient(115deg, #2563eb 0%, #7c3aed 55%, #db2777 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
   color: #ffffff !important;
-  box-shadow: 0 8px 22px rgba(99, 102, 241, 0.35) !important;
+  box-shadow: 0 8px 22px rgba(99, 102, 241, 0.38) !important;
 }
 .module-hero .btn-secondary {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.95);
   color: #102a56;
-  border-color: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 4px 12px rgba(7, 18, 48, 0.16);
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 4px 12px rgba(7, 18, 48, 0.2);
 }
 .module-hero .btn-secondary:hover {
   background: #ffffff;
@@ -1744,40 +1865,39 @@ main[data-active-module="reports_analytics"] .module-hero {
   background: rgba(255, 255, 255, 0.96) !important;
 }
 
-/* 6. Frosted Iridescent Cards, KPI Strips, Panels, Tables & Tabular Numerals */
-.metric-card,
-.stats-strip > div.stat-card,
+/* 6. Front Chromatic Artwork on KPI Cards, Panels, Module Cards & Tables */
+.metric-card:nth-child(1),
+.stats-strip > div.stat-card:nth-child(1) {
+  background:
+    linear-gradient(110deg, rgba(255, 255, 255, 0.92) 0%, rgba(240, 248, 255, 0.80) 55%, rgba(255, 255, 255, 0.42) 100%),
+    url('/assets/aistudio/image_c160d4b8.png') right center / cover no-repeat !important;
+}
+.metric-card:nth-child(2),
+.stats-strip > div.stat-card:nth-child(2) {
+  background:
+    linear-gradient(110deg, rgba(255, 255, 255, 0.92) 0%, rgba(246, 242, 255, 0.80) 55%, rgba(255, 255, 255, 0.42) 100%),
+    url('/assets/aistudio/image_aa9c8dca.png') right center / cover no-repeat !important;
+}
+.metric-card:nth-child(3),
+.stats-strip > div.stat-card:nth-child(3) {
+  background:
+    linear-gradient(110deg, rgba(255, 255, 255, 0.92) 0%, rgba(240, 253, 250, 0.80) 55%, rgba(255, 255, 255, 0.42) 100%),
+    url('/assets/aistudio/image_6eb70a3b.png') right center / cover no-repeat !important;
+}
+.metric-card:nth-child(4),
+.stats-strip > div.stat-card:nth-child(4) {
+  background:
+    linear-gradient(110deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 248, 237, 0.80) 55%, rgba(255, 255, 255, 0.42) 100%),
+    url('/assets/aistudio/image_5272d4bc.png') right center / cover no-repeat !important;
+}
 .dashboard-panel,
 .module-centre,
 .data-card,
 .table-wrapper,
 .studio-filters-card,
 .studio-panel {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(12px);
-  border-color: rgba(203, 218, 242, 0.85);
-}
-.metric-card,
-.stats-strip > div.stat-card {
-  position: relative;
-  overflow: hidden;
-}
-.metric-card::after,
-.stats-strip > div.stat-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: url('/assets/aistudio/image_c160d4b8.png');
-  background-size: cover;
-  background-position: right center;
-  opacity: 0.08;
-  pointer-events: none;
-  z-index: 0;
-}
-.metric-card > *,
-.stats-strip > div.stat-card > * {
-  position: relative;
-  z-index: 1;
+  background: rgba(255, 255, 255, 0.95);
+  border-color: rgba(203, 218, 242, 0.9);
 }
 .metric-copy b,
 .stats-strip b,
@@ -1791,11 +1911,23 @@ td {
 .dashboard-panel > header,
 .module-centre > header {
   background:
-    linear-gradient(95deg, rgba(255, 255, 255, 0.92) 0%, rgba(242, 247, 255, 0.86) 55%, rgba(253, 242, 248, 0.82) 100%),
+    linear-gradient(95deg, rgba(255, 255, 255, 0.90) 0%, rgba(242, 247, 255, 0.78) 55%, rgba(253, 242, 248, 0.50) 100%),
     url('/assets/aistudio/image_c160d4b8.png') right center / cover no-repeat;
 }
-.module-centre article {
-  background: rgba(255, 255, 255, 0.88);
+.module-centre article:nth-child(3n+1) {
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.93) 0%, rgba(243, 248, 255, 0.84) 65%, rgba(255, 255, 255, 0.55) 100%),
+    url('/assets/aistudio/image_c160d4b8.png') right bottom / cover no-repeat;
+}
+.module-centre article:nth-child(3n+2) {
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.93) 0%, rgba(248, 244, 255, 0.84) 65%, rgba(255, 255, 255, 0.55) 100%),
+    url('/assets/aistudio/image_6eb70a3b.png') right bottom / cover no-repeat;
+}
+.module-centre article:nth-child(3n) {
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.93) 0%, rgba(255, 245, 250, 0.84) 65%, rgba(255, 255, 255, 0.55) 100%),
+    url('/assets/aistudio/image_aa9c8dca.png') right bottom / cover no-repeat;
 }
 .data-card th,
 .data-table th {
@@ -1804,24 +1936,40 @@ td {
 }
 .preview-stage {
   background:
-    linear-gradient(135deg, rgba(240, 247, 255, 0.78), rgba(248, 242, 255, 0.72), rgba(255, 243, 248, 0.78)),
+    linear-gradient(135deg, rgba(240, 247, 255, 0.76), rgba(248, 242, 255, 0.70), rgba(255, 243, 248, 0.76)),
     url('/assets/aistudio/image_c160d4b8.png') center / cover no-repeat;
   border-radius: 17px;
 }
 
-/* 7. Modal Headers (Light Pearlescent & Deep Chromatic Variants) */
+/* 7. Modal Headers (Vivid Chromatic Front Headers on All Modals) */
 .record-modal > header,
-.multi-section-modal .modal-header {
+.multi-section-modal .modal-header,
+.modal-card .modal-header {
   background:
-    linear-gradient(110deg, rgba(255, 255, 255, 0.90) 0%, rgba(240, 246, 255, 0.80) 58%, rgba(252, 236, 248, 0.72) 100%),
-    url('/assets/aistudio/image_c160d4b8.png') right center / cover no-repeat !important;
-  border-bottom: 1px solid #d5e2f5;
+    linear-gradient(108deg, rgba(8, 21, 56, 0.78) 0%, rgba(28, 22, 76, 0.54) 55%, rgba(64, 20, 86, 0.24) 100%),
+    url('/assets/aistudio/image_c160d4b8.png') center / cover no-repeat !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff !important;
+}
+.record-modal > header h2,
+.multi-section-modal .modal-header h2,
+.modal-card .modal-header h2 {
+  color: #ffffff !important;
+  text-shadow: 0 2px 10px rgba(4, 10, 32, 0.45);
+}
+.record-modal > header span,
+.multi-section-modal .modal-header .modal-tag,
+.modal-card .modal-header .modal-tag {
+  color: #fde68a !important;
+}
+.record-modal > header p {
+  color: #e0f2fe !important;
 }
 .chromatic-modal-header {
   padding: 16px 22px;
   color: #ffffff !important;
   background:
-    linear-gradient(115deg, rgba(8, 21, 56, 0.90) 0%, rgba(28, 22, 76, 0.78) 58%, rgba(48, 20, 82, 0.56) 100%),
+    linear-gradient(110deg, rgba(8, 21, 56, 0.78) 0%, rgba(28, 22, 76, 0.52) 56%, rgba(48, 20, 82, 0.22) 100%),
     url('/assets/aistudio/image_5272d4bc.png') center / cover no-repeat !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.16);
   display: flex;
@@ -1833,36 +1981,26 @@ td {
   color: #ffffff !important;
 }
 .chromatic-modal-header p {
-  color: rgba(226, 238, 255, 0.88) !important;
+  color: rgba(226, 238, 255, 0.92) !important;
 }
 
 /* 8. Ensure Printing Stays Crisp Black-on-White With Zero Background Ink */
 @media print {
   .app,
-  .app::before,
   .dashboard-heading,
   .module-hero,
   .page-head,
   .bv-studio-hero,
   .chromatic-modal-header,
   .metric-card,
-  .metric-card::after,
   .stats-strip > div.stat-card,
-  .stats-strip > div.stat-card::after,
   .dashboard-panel > header,
   .preview-stage,
-  .sidebar,
-  .sidebar::before {
+  .sidebar {
     background: #ffffff !important;
     background-image: none !important;
     backdrop-filter: none !important;
     box-shadow: none !important;
-  }
-  .app::before,
-  .sidebar::before,
-  .metric-card::after,
-  .stats-strip > div.stat-card::after {
-    display: none !important;
   }
   .dashboard-heading h1,
   .module-hero h1,

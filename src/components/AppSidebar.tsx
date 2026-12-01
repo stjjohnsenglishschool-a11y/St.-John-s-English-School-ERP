@@ -81,51 +81,47 @@ export default function AppSidebar({
               <span>Reports &amp; Analytics</span>
             </button>
           )}
-          {visibleNavGroups.map((g) => {
-            const open = navOpen === g.label;
-            const groupActive = g.items.includes(active);
-            const isSingleReports =
-              g.label === "Reports" && g.items.length === 1;
-            return (
-              <div
-                className={`side-group ${open ? "open" : ""}`}
-                data-group={g.label}
-                key={g.label}
-              >
-                <button
-                  className={`side-group-button ${groupActive ? "active" : ""}`}
-                  onClick={() => {
-                    if (isSingleReports) {
-                      choose(g.items[0]);
-                    } else {
-                      setNavOpen(open ? "" : g.label);
-                    }
-                  }}
-                  aria-expanded={open}
+          {visibleNavGroups
+            .filter((g) => g.label !== "Reports")
+            .map((g) => {
+              const open = navOpen === g.label;
+              const groupActive = g.items.includes(active);
+              return (
+                <div
+                  className={`side-group ${open ? "open" : ""}`}
+                  data-group={g.label}
+                  key={g.label}
                 >
-                  <span className="sidebar-icon">
-                    <NavGroupIcon name={g.label} />
-                  </span>
-                  <span>{g.label}</span>
-                  <ChevronDown className="side-chevron" />
-                </button>
-                {open && (
-                  <div className="side-submenu">
-                    {g.items.map((item) => (
-                      <button
-                        className={active === item ? "active" : ""}
-                        key={item}
-                        onClick={() => choose(item)}
-                      >
-                        <i />
-                        <span>{moduleName(item)}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                  <button
+                    className={`side-group-button ${groupActive ? "active" : ""}`}
+                    onClick={() => {
+                      setNavOpen(open ? "" : g.label);
+                    }}
+                    aria-expanded={open}
+                  >
+                    <span className="sidebar-icon">
+                      <NavGroupIcon name={g.label} />
+                    </span>
+                    <span>{g.label}</span>
+                    <ChevronDown className="side-chevron" />
+                  </button>
+                  {open && (
+                    <div className="side-submenu">
+                      {g.items.map((item) => (
+                        <button
+                          className={active === item ? "active" : ""}
+                          key={item}
+                          onClick={() => choose(item)}
+                        >
+                          <i />
+                          <span>{moduleName(item)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
         </div>
         <button
           className="sidebar-help"

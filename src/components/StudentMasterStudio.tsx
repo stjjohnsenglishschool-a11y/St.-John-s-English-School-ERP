@@ -1932,7 +1932,7 @@ export default function StudentMasterStudio({
 
       {/* CREATE / EDIT / VIEW STUDENT MODAL */}
       {modalMode && (
-        <div className="modal-backdrop">
+        <div className="modal-bg modal-backdrop">
           <div className="multi-section-modal">
             <div className="modal-header">
               <div>
