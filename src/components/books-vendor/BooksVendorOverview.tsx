@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Download,
   Play,
-  ShieldCheck,
   TrendingUp,
 } from 'lucide-react';
 import { BooksVendorState, exportToCsv } from '../../lib/booksVendorDb';
@@ -22,7 +21,6 @@ interface BooksVendorOverviewProps {
   academicYear: string;
   onNavigateTab: (tab: string) => void;
   onSelectVendorWorkspace: (vendorId: string) => void;
-  onOpenSqlModal: () => void;
 }
 
 export default function BooksVendorOverview({
@@ -30,7 +28,6 @@ export default function BooksVendorOverview({
   academicYear,
   onNavigateTab,
   onSelectVendorWorkspace,
-  onOpenSqlModal,
 }: BooksVendorOverviewProps) {
   const [selectedVendorId, setSelectedVendorId] = useState<string>('');
   const [testResults, setTestResults] = useState<AcceptanceTestResult[] | null>(null);
@@ -202,14 +199,6 @@ export default function BooksVendorOverview({
           >
             <Download className="h-3.5 w-3.5" />
             Export Summary CSV
-          </button>
-          <button
-            type="button"
-            onClick={onOpenSqlModal}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b213d] px-3 py-2 text-xs font-semibold text-white hover:bg-[#12375d]"
-          >
-            <ShieldCheck className="h-3.5 w-3.5 text-sky-300" />
-            Supabase Tables
           </button>
         </div>
       </div>

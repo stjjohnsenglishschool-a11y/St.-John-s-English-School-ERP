@@ -3,7 +3,6 @@ import {
   ArrowRightLeft,
   BookOpen,
   CreditCard,
-  Database,
   FileCheck2,
   LayoutDashboard,
   RefreshCw,
@@ -13,7 +12,6 @@ import {
 import { ACADEMIC_YEAR_OPTIONS, getCurrentAcademicYear } from '../../lib/academicYear';
 import {
   BooksVendorState,
-  checkBooksVendorTablesStatus,
   EMPTY_BOOKS_VENDOR_STATE,
   fetchSchoolClassesAndSubjects,
   loadAllBooksVendorData,
@@ -23,7 +21,6 @@ import AgreementsTab from './AgreementsTab';
 import BillsAndPaymentsTab from './BillsAndPaymentsTab';
 import BooksVendorOverview from './BooksVendorOverview';
 import BooksVendorPrintModal, { PrintDocPayload } from './BooksVendorPrintModal';
-import BooksVendorSqlModal from './BooksVendorSqlModal';
 import LedgerAndSettlementTab from './LedgerAndSettlementTab';
 import ProcurementAndGrnTab from './ProcurementAndGrnTab';
 import ReturnsAndAdjustmentTab from './ReturnsAndAdjustmentTab';
@@ -55,33 +52,20 @@ export default function BooksVendorStudio({
 
   const [classes, setClasses] = useState<string[]>([]);
   const [subjects, setSubjects] = useState<string[]>([]);
-  const [dbStatus, setDbStatus] = useState<{
-    allReady: boolean;
-    readyCount: number;
-    totalCount: number;
-    missingTables: string[];
-  } | null>(null);
-  const [sqlModalOpen, setSqlModalOpen] = useState(false);
   const [printDoc, setPrintDoc] = useState<PrintDocPayload | null>(null);
 
   const loadAll = useCallback(async (showToast = false) => {
     setLoading(true);
     try {
-      const [bvData, meta, tblStatus] = await Promise.all([
+      const [bvData, meta] = await Promise.all([
         loadAllBooksVendorData(),
         fetchSchoolClassesAndSubjects(),
-        checkBooksVendorTablesStatus(),
       ]);
       setState(bvData);
       setClasses(meta.classes);
       setSubjects(meta.subjects);
-      setDbStatus(tblStatus);
       if (showToast) {
-        setToast(
-          tblStatus.allReady
-            ? 'Synchronized Books Vendor data with Supabase.'
-            : 'Loaded Books Vendor workspace (using offline/local cache until Supabase SQL is run).'
-        );
+        setToast('Books Vendor workspace synchronized.');
       }
     } catch {
       setToast('Failed to load Books Vendor workspace.');
@@ -93,17 +77,6 @@ export default function BooksVendorStudio({
   useEffect(() => {
     void loadAll(false);
   }, [loadAll]);
-
-  const handleRecheckTables = async () => {
-    const tblStatus = await checkBooksVendorTablesStatus();
-    setDbStatus(tblStatus);
-    if (tblStatus.allReady) {
-      setToast('All 15 Books Vendor tables are active in Supabase.');
-      await loadAll(false);
-    } else {
-      setToast(`${tblStatus.readyCount}/${tblStatus.totalCount} tables active. Run SQL in Supabase Dashboard.`);
-    }
-  };
 
   const handleNavigateFromOverview = (tab: string) => {
     if (tab === 'grn') {
@@ -141,21 +114,9 @@ export default function BooksVendorStudio({
       {/* Studio Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-extrabold tracking-tight text-slate-900">
-              Books Vendor Procurement &amp; Accounts
-            </h2>
-            {dbStatus && !dbStatus.allReady && (
-              <button
-                type="button"
-                onClick={() => setSqlModalOpen(true)}
-                className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
-              >
-                <Database className="h-3 w-3" />
-                Setup Supabase Tables ({dbStatus.readyCount}/{dbStatus.totalCount})
-              </button>
-            )}
-          </div>
+          <h2 className="text-base font-extrabold tracking-tight text-slate-900">
+            Books Vendor Procurement &amp; Accounts
+          </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             Vendor Master · Dynamic Agreements · PO &amp; GRN · Purchase Billing · Installments · Returns &amp; Existing Bill Credit Adjustment
           </p>
@@ -173,15 +134,6 @@ export default function BooksVendorStudio({
               </option>
             ))}
           </select>
-
-          <button
-            type="button"
-            onClick={() => setSqlModalOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <Database className="h-3.5 w-3.5 text-slate-600" />
-            SQL Schema
-          </button>
 
           <button
             type="button"
@@ -230,7 +182,6 @@ export default function BooksVendorStudio({
               academicYear={academicYear}
               onNavigateTab={handleNavigateFromOverview}
               onSelectVendorWorkspace={handleOpenVendorWorkspace}
-              onOpenSqlModal={() => setSqlModalOpen(true)}
             />
           )}
 
@@ -311,15 +262,6 @@ export default function BooksVendorStudio({
           )}
         </>
       )}
-
-      {/* SQL Schema Modal */}
-      <BooksVendorSqlModal
-        open={sqlModalOpen}
-        onClose={() => setSqlModalOpen(false)}
-        dbStatus={dbStatus}
-        onRecheck={handleRecheckTables}
-        setToast={setToast}
-      />
 
       {/* A4 Print Modal */}
       <BooksVendorPrintModal doc={printDoc} onClose={() => setPrintDoc(null)} />

@@ -156,6 +156,37 @@ export async function deleteBvRecord<T extends Record<string, any>>(
 }
 
 export async function loadAllBooksVendorData(): Promise<BooksVendorState> {
+  // Probe a single table first so we don't fire 15 failing requests when book_* tables are not yet provisioned
+  let tablesExist = false;
+  try {
+    const { error } = await supabase.from('book_vendors').select('vendor_id').limit(1);
+    if (!error) {
+      tablesExist = true;
+    }
+  } catch {
+    tablesExist = false;
+  }
+
+  if (!tablesExist) {
+    return {
+      publishers: readLocal<BookPublisher>('book_publishers'),
+      books: readLocal<BookMasterItem>('book_master'),
+      vendors: readLocal<BookVendor>('book_vendors'),
+      agreements: readLocal<VendorAgreement>('book_vendor_agreements'),
+      requirements: readLocal<BookRequirementItem>('book_requirements'),
+      purchaseOrders: readLocal<BookPurchaseOrder>('book_purchase_orders'),
+      goodsReceipts: readLocal<BookGoodsReceipt>('book_goods_receipts'),
+      stockLedger: readLocal<BookStockMovement>('book_stock_ledger'),
+      bills: readLocal<BookPurchaseBill>('book_purchase_bills'),
+      installments: readLocal<PaymentInstallment>('book_payment_installments'),
+      payments: readLocal<VendorPayment>('book_payments'),
+      returns: readLocal<BookPurchaseReturn>('book_purchase_returns'),
+      adjustments: readLocal<BookBillAdjustment>('book_bill_adjustments'),
+      refunds: readLocal<BookVendorRefund>('book_vendor_refunds'),
+      vendorLedger: readLocal<VendorLedgerEntry>('book_vendor_ledger'),
+    };
+  }
+
   const [
     publishers,
     books,
