@@ -35,18 +35,7 @@ export default function ReportDrilldownModal({
           overflow: 'hidden',
         }}
       >
-        <div
-          className="no-print"
-          style={{
-            padding: '14px 20px',
-            background: '#0f3661',
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-          }}
-        >
+        <div className="no-print chromatic-modal-header">
           <div>
             <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>{dataset.title}</h2>
             {dataset.subtitle && (

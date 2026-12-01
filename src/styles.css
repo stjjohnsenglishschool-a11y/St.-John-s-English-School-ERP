@@ -1445,5 +1445,435 @@ button.logout-action-btn svg {
   letter-spacing: 0.3px;
 }
 
+/* ============================================================================
+   CHROMATIC ARTWORK & IRIDESCENT GLASS THEME (ALL SECTIONS & MODULES)
+   Uses the 5 clean chromatic artwork assets from /assets/aistudio/
+   ============================================================================ */
+
+/* 1. App-wide luminous pearlescent feather-glow canvas */
+.app {
+  position: relative;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.12), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(236, 72, 153, 0.10), transparent 38%),
+    radial-gradient(circle at 75% 88%, rgba(139, 92, 246, 0.10), transparent 40%),
+    linear-gradient(135deg, #f4f9ff 0%, #f7f4ff 52%, #fff5f9 100%);
+}
+.app::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url('/assets/aistudio/image_c160d4b8.png');
+  background-size: cover;
+  background-position: center;
+  opacity: 0.08;
+  filter: saturate(1.18) brightness(1.06);
+  pointer-events: none;
+  z-index: 0;
+}
+.app > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* 2. Masthead with chromatic ink glow & frosted controls */
+.masthead {
+  background:
+    linear-gradient(108deg, rgba(5, 16, 48, 0.90) 0%, rgba(16, 26, 72, 0.84) 55%, rgba(44, 18, 82, 0.86) 100%),
+    url('/assets/aistudio/image_5272d4bc.png') center / cover no-repeat;
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, #38bdf8, #8b5cf6, #ec4899, #f59e0b) 1;
+  box-shadow: 0 8px 28px rgba(10, 20, 58, 0.24);
+}
+.command-search input {
+  background: rgba(8, 22, 62, 0.56);
+  backdrop-filter: blur(10px);
+  border-color: rgba(191, 219, 254, 0.24);
+}
+.head-actions > a,
+.head-actions > button:not(.user-chip),
+.user-chip {
+  background: rgba(9, 24, 66, 0.56);
+  border-color: rgba(191, 219, 254, 0.22);
+  backdrop-filter: blur(10px);
+}
+.head-actions > a:hover,
+.head-actions > button:not(.user-chip):hover,
+.user-chip:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+/* 3. Sidebar & Context Bar translucent iridescent glass */
+.sidebar {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(16px);
+  border-right: 1px solid rgba(199, 214, 240, 0.85);
+  overflow: hidden;
+}
+.sidebar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('/assets/aistudio/image_c160d4b8.png');
+  background-size: cover;
+  background-position: bottom center;
+  opacity: 0.09;
+  pointer-events: none;
+  z-index: 0;
+}
+.sidebar > * {
+  position: relative;
+  z-index: 1;
+}
+.sidebar-link.active,
+.side-group-button.active {
+  background: linear-gradient(100deg, rgba(224, 242, 254, 0.92), rgba(243, 232, 255, 0.92), rgba(253, 242, 248, 0.92));
+  border: 1px solid rgba(196, 181, 253, 0.55);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.08);
+}
+.side-submenu button.active {
+  background: linear-gradient(100deg, rgba(232, 240, 255, 0.95), rgba(245, 235, 255, 0.95));
+}
+.sidebar-help {
+  background:
+    linear-gradient(125deg, rgba(255, 251, 244, 0.92), rgba(255, 241, 248, 0.9)),
+    url('/assets/aistudio/image_c160d4b8.png') center / cover no-repeat;
+  border-color: #f3d0fe;
+}
+.app .contextbar {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(203, 218, 240, 0.8);
+}
+
+/* 4. Portal Login full-bleed chromatic artwork & frosted glass shell */
+.auth-page {
+  background:
+    linear-gradient(135deg, rgba(10, 22, 58, 0.72) 0%, rgba(36, 20, 78, 0.62) 55%, rgba(16, 48, 80, 0.68) 100%),
+    url('/assets/aistudio/image_c160d4b8.png') center / cover no-repeat;
+}
+.auth-orb {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.22), rgba(244, 114, 182, 0.06));
+  backdrop-filter: blur(6px);
+}
+.auth-shell {
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 35px 100px rgba(7, 17, 46, 0.45);
+}
+.auth-shell aside,
+.auth-brand-panel {
+  background:
+    linear-gradient(150deg, rgba(7, 19, 54, 0.88) 0%, rgba(28, 22, 74, 0.76) 58%, rgba(45, 16, 74, 0.66) 100%),
+    url('/assets/aistudio/image_aa9c8dca.png') center / cover no-repeat;
+}
+.auth-submit {
+  background: linear-gradient(115deg, #0ea5e9 0%, #6366f1 50%, #db2777 100%);
+  box-shadow: 0 12px 28px rgba(99, 102, 241, 0.34);
+}
+.auth-submit:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+/* 5. Unified Chromatic Hero Banners Across ALL Modules & Sections */
+.dashboard-heading,
+.module-hero,
+.page-head,
+.bv-studio-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.35) !important;
+  padding: 24px 28px !important;
+  margin-bottom: 18px !important;
+  min-height: 126px !important;
+  color: #ffffff;
+  background-color: #0b1e48;
+  background-size: cover !important;
+  background-position: center !important;
+  box-shadow: 0 14px 34px rgba(15, 31, 74, 0.16) !important;
+}
+.dashboard-heading {
+  min-height: 148px !important;
+  padding: 28px 32px !important;
+  align-items: center;
+  margin-bottom: 0 !important;
+  background-image:
+    linear-gradient(108deg, rgba(6, 20, 56, 0.90) 0%, rgba(16, 28, 74, 0.78) 54%, rgba(30, 20, 68, 0.42) 100%),
+    url('/assets/aistudio/image_aa9c8dca.png');
+}
+.page-head::after {
+  display: none !important;
+}
+.dashboard-heading > *,
+.module-hero > *,
+.page-head > *,
+.bv-studio-hero > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Default artwork for module-hero / page-head */
+.module-hero,
+.page-head {
+  background-image:
+    linear-gradient(108deg, rgba(6, 20, 56, 0.90) 0%, rgba(18, 28, 72, 0.76) 56%, rgba(44, 22, 82, 0.42) 100%),
+    url('/assets/aistudio/image_c160d4b8.png');
+}
+
+/* Tailored artwork per ERP Section & Module Group */
+main[data-active-group="Master Setup"] .module-hero,
+main[data-active-group="Master Setup"] .page-head,
+main[data-active-group="ID Cards"] .module-hero,
+main[data-active-group="ID Cards"] .page-head {
+  background-image:
+    linear-gradient(108deg, rgba(8, 21, 58, 0.88) 0%, rgba(28, 28, 82, 0.72) 55%, rgba(88, 28, 94, 0.36) 100%),
+    url('/assets/aistudio/image_c160d4b8.png');
+}
+
+main[data-active-group="Attendance"] .module-hero,
+main[data-active-group="Attendance"] .page-head,
+main[data-active-group="Assets & Inventory"] .module-hero,
+main[data-active-group="Assets & Inventory"] .page-head,
+main[data-active-group="Communication"] .module-hero,
+main[data-active-group="Communication"] .page-head {
+  background-image:
+    linear-gradient(108deg, rgba(7, 20, 52, 0.88) 0%, rgba(15, 36, 68, 0.74) 55%, rgba(12, 74, 96, 0.38) 100%),
+    url('/assets/aistudio/image_6eb70a3b.png');
+}
+
+main[data-active-group="Finance"] .module-hero,
+main[data-active-group="Finance"] .page-head,
+main[data-active-group="Academics"] .module-hero,
+main[data-active-group="Academics"] .page-head,
+.bv-studio-hero {
+  background-image:
+    linear-gradient(108deg, rgba(10, 18, 52, 0.89) 0%, rgba(26, 20, 64, 0.74) 55%, rgba(14, 52, 72, 0.38) 100%),
+    url('/assets/aistudio/image_5d1d344d.png');
+}
+
+main[data-active-group="HR"] .module-hero,
+main[data-active-group="HR"] .page-head,
+main[data-active-group="Administration"] .module-hero,
+main[data-active-group="Administration"] .page-head {
+  background-image:
+    linear-gradient(108deg, rgba(8, 17, 52, 0.90) 0%, rgba(32, 20, 74, 0.76) 55%, rgba(18, 66, 98, 0.38) 100%),
+    url('/assets/aistudio/image_5272d4bc.png');
+}
+
+main[data-active-group="Reports"] .module-hero,
+main[data-active-group="Reports"] .page-head,
+main[data-active-module="reports_analytics"] .module-hero {
+  background-image:
+    linear-gradient(108deg, rgba(7, 19, 54, 0.90) 0%, rgba(22, 24, 72, 0.74) 54%, rgba(40, 22, 78, 0.38) 100%),
+    url('/assets/aistudio/image_aa9c8dca.png');
+}
+
+/* Crisp typography & controls inside all chromatic heroes */
+.dashboard-heading .overline,
+.module-hero .overline,
+.page-head .overline,
+.bv-studio-hero .overline {
+  color: #fde68a !important;
+  letter-spacing: 1.5px;
+}
+.dashboard-heading h1,
+.module-hero h1,
+.module-hero h2,
+.page-head h1,
+.bv-studio-hero h1,
+.bv-studio-hero h2 {
+  color: #ffffff !important;
+  text-shadow: 0 2px 12px rgba(4, 10, 32, 0.35);
+}
+.dashboard-heading p,
+.module-hero .hero-left p,
+.page-head p,
+.bv-studio-hero p {
+  color: rgba(235, 244, 255, 0.92) !important;
+}
+.module-hero .count-badge,
+.page-head .page-count-inline {
+  background: rgba(255, 255, 255, 0.16) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(8px);
+}
+.page-head .page-count-inline {
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.dashboard-actions button:not(.primary) {
+  background: rgba(255, 255, 255, 0.93);
+  color: #0f254a;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 6px 16px rgba(5, 14, 40, 0.18);
+}
+.dashboard-actions button:not(.primary):hover {
+  background: #ffffff;
+  transform: translateY(-1px);
+}
+.dashboard-actions button.primary,
+.module-hero .btn-primary,
+.page-head > button,
+.record-modal > footer button.save {
+  background: linear-gradient(115deg, #2563eb 0%, #7c3aed 55%, #db2777 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 22px rgba(99, 102, 241, 0.35) !important;
+}
+.module-hero .btn-secondary {
+  background: rgba(255, 255, 255, 0.94);
+  color: #102a56;
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 4px 12px rgba(7, 18, 48, 0.16);
+}
+.module-hero .btn-secondary:hover {
+  background: #ffffff;
+  color: #0868f4;
+}
+.module-hero select,
+.bv-studio-hero select {
+  color: #0f172a !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+}
+
+/* 6. Frosted Iridescent Cards, KPI Strips, Panels, Tables & Tabular Numerals */
+.metric-card,
+.stats-strip > div.stat-card,
+.dashboard-panel,
+.module-centre,
+.data-card,
+.table-wrapper,
+.studio-filters-card,
+.studio-panel {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  border-color: rgba(203, 218, 242, 0.85);
+}
+.metric-card,
+.stats-strip > div.stat-card {
+  position: relative;
+  overflow: hidden;
+}
+.metric-card::after,
+.stats-strip > div.stat-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('/assets/aistudio/image_c160d4b8.png');
+  background-size: cover;
+  background-position: right center;
+  opacity: 0.08;
+  pointer-events: none;
+  z-index: 0;
+}
+.metric-card > *,
+.stats-strip > div.stat-card > * {
+  position: relative;
+  z-index: 1;
+}
+.metric-copy b,
+.stats-strip b,
+.finance-values strong,
+.attendance-ring strong,
+.attendance-details b,
+.attention-list strong,
+td {
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-panel > header,
+.module-centre > header {
+  background:
+    linear-gradient(95deg, rgba(255, 255, 255, 0.92) 0%, rgba(242, 247, 255, 0.86) 55%, rgba(253, 242, 248, 0.82) 100%),
+    url('/assets/aistudio/image_c160d4b8.png') right center / cover no-repeat;
+}
+.module-centre article {
+  background: rgba(255, 255, 255, 0.88);
+}
+.data-card th,
+.data-table th {
+  background: linear-gradient(95deg, #eef6ff 0%, #f3f0ff 55%, #fdf2f8 100%);
+  color: #133e87;
+}
+.preview-stage {
+  background:
+    linear-gradient(135deg, rgba(240, 247, 255, 0.78), rgba(248, 242, 255, 0.72), rgba(255, 243, 248, 0.78)),
+    url('/assets/aistudio/image_c160d4b8.png') center / cover no-repeat;
+  border-radius: 17px;
+}
+
+/* 7. Modal Headers (Light Pearlescent & Deep Chromatic Variants) */
+.record-modal > header,
+.multi-section-modal .modal-header {
+  background:
+    linear-gradient(110deg, rgba(255, 255, 255, 0.90) 0%, rgba(240, 246, 255, 0.80) 58%, rgba(252, 236, 248, 0.72) 100%),
+    url('/assets/aistudio/image_c160d4b8.png') right center / cover no-repeat !important;
+  border-bottom: 1px solid #d5e2f5;
+}
+.chromatic-modal-header {
+  padding: 16px 22px;
+  color: #ffffff !important;
+  background:
+    linear-gradient(115deg, rgba(8, 21, 56, 0.90) 0%, rgba(28, 22, 76, 0.78) 58%, rgba(48, 20, 82, 0.56) 100%),
+    url('/assets/aistudio/image_5272d4bc.png') center / cover no-repeat !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.chromatic-modal-header h2 {
+  color: #ffffff !important;
+}
+.chromatic-modal-header p {
+  color: rgba(226, 238, 255, 0.88) !important;
+}
+
+/* 8. Ensure Printing Stays Crisp Black-on-White With Zero Background Ink */
+@media print {
+  .app,
+  .app::before,
+  .dashboard-heading,
+  .module-hero,
+  .page-head,
+  .bv-studio-hero,
+  .chromatic-modal-header,
+  .metric-card,
+  .metric-card::after,
+  .stats-strip > div.stat-card,
+  .stats-strip > div.stat-card::after,
+  .dashboard-panel > header,
+  .preview-stage,
+  .sidebar,
+  .sidebar::before {
+    background: #ffffff !important;
+    background-image: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  .app::before,
+  .sidebar::before,
+  .metric-card::after,
+  .stats-strip > div.stat-card::after {
+    display: none !important;
+  }
+  .dashboard-heading h1,
+  .module-hero h1,
+  .page-head h1,
+  .bv-studio-hero h1,
+  .bv-studio-hero h2 {
+    color: #0f172a !important;
+    text-shadow: none !important;
+  }
+}
+
+
 
 

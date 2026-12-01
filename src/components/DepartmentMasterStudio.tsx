@@ -399,6 +399,18 @@ export default function DepartmentMasterStudio({
 
   return (
     <div style={{ padding: "0 0 32px 0" }}>
+      <div className="module-hero">
+        <div className="hero-left">
+          <span className="overline">MASTER SETUP</span>
+          <div className="hero-title-row">
+            <h1>Department Master Studio</h1>
+            <span className="count-badge">{totalCount} Departments</span>
+          </div>
+          <p>
+            Teaching, office, accounts, and operational department structure with automatic coding
+          </p>
+        </div>
+      </div>
       {/* KPI Stats Grid */}
       <div
         style={{

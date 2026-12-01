@@ -666,16 +666,7 @@ export default function FeeCollectionModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div
-          style={{
-            padding: "16px 20px",
-            background: "linear-gradient(135deg, #0f3661 0%, #1e40af 100%)",
-            color: "#ffffff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
+        <div className="chromatic-modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <CreditCard size={20} style={{ color: "#93c5fd" }} />
             <h2 style={{ margin: 0, fontSize: "17px", fontWeight: 700 }}>

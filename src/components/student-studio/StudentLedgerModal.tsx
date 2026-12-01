@@ -307,17 +307,7 @@ export default function StudentLedgerModal({
           overflow: 'hidden',
         }}
       >
-        <div
-          className="no-print"
-          style={{
-            padding: '14px 22px',
-            background: '#0f3661',
-            color: '#fff',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
+        <div className="no-print chromatic-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <BookOpen size={20} />
             <div>

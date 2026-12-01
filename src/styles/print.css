@@ -129,20 +129,38 @@
   }
 
   /* Page headers and stats */
-  .page-head {
+  .page-head,
+  .module-hero,
+  .dashboard-heading,
+  .bv-studio-hero,
+  .chromatic-modal-header,
+  .metric-card,
+  .stats-strip > div.stat-card,
+  .dashboard-panel > header {
     border: 1px solid #cbd5e1 !important;
     background: #fff !important;
+    background-image: none !important;
+    backdrop-filter: none !important;
     box-shadow: none !important;
     padding: 15px !important;
     margin-bottom: 15px !important;
   }
 
+  .app::before,
+  .sidebar::before,
+  .metric-card::after,
+  .stats-strip > div.stat-card::after,
   .page-head:after {
     display: none !important;
   }
 
-  .page-head h1 {
+  .page-head h1,
+  .module-hero h1,
+  .dashboard-heading h1,
+  .bv-studio-hero h1,
+  .bv-studio-hero h2 {
     color: #0f172a !important;
+    text-shadow: none !important;
     font-size: 20pt !important;
   }
 
@@ -155,6 +173,7 @@
   /* ID Card Studio printing optimization */
   .preview-stage {
     background: none !important;
+    background-image: none !important;
     padding: 0 !important;
     display: block !important;
     overflow: visible !important;

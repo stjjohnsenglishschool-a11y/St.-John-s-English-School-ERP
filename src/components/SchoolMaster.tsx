@@ -191,6 +191,18 @@ export default function SchoolMaster({
 
   return (
     <div style={{ display: "grid", gap: "16px" }}>
+      <div className="module-hero">
+        <div className="hero-left">
+          <span className="overline">MASTER SETUP</span>
+          <div className="hero-title-row">
+            <h1>School Profile &amp; Institutional Master</h1>
+            <span className="count-badge">{profile.school_code}</span>
+          </div>
+          <p>
+            Official school identity, campus contact directory, affiliation details, and Income Heads configuration
+          </p>
+        </div>
+      </div>
       {/* Navigation Tabs Bar */}
       <div
         style={{

@@ -51,7 +51,7 @@ import DigitalVerificationModal, { VerificationData } from "./components/Digital
 import { downloadSampleCsv, sanitizeRecordForTable } from "./lib/csvUtils";
 import { getLeaveSession, syncAllStaffPLBalances } from "./lib/leaveSalaryRules";
 import RecordModal from "./components/RecordModal";
-import DataTable from "./components/DataTable";
+import DataTable, { PageHeader } from "./components/DataTable";
 import LoginModal from "./components/LoginModal";
 import AppHeader from "./components/AppHeader";
 import AppSidebar from "./components/AppSidebar";
@@ -216,8 +216,28 @@ function App() {
   const allowedModuleKeys = useMemo(() => {
     if (isUserAdmin) return null; // null means unrestricted full access
     const list = currentUser?.allowed_modules || [];
-    return new Set(list.map((m) => m.toLowerCase().trim()));
-  }, [currentUser, isUserAdmin]);
+    const set = new Set(list.map((m) => m.toLowerCase().trim()));
+    if (
+      userRole === "principal" ||
+      userRole === "accounts" ||
+      userRole === "hr" ||
+      set.has("fees_collection") ||
+      set.has("salary_slip") ||
+      set.has("expense_master") ||
+      set.has("student_master")
+    ) {
+      set.add("reports_analytics");
+    }
+    if (
+      userRole === "principal" ||
+      userRole === "hr" ||
+      set.has("employee_master") ||
+      set.has("leave_application")
+    ) {
+      set.add("employee_exit");
+    }
+    return set;
+  }, [currentUser, isUserAdmin, userRole]);
 
   const visibleNavGroups = useMemo(() => {
     if (!allowedModuleKeys) return navGroups.slice(1);
@@ -541,7 +561,7 @@ function App() {
     }
   };
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async (reason?: string) => {
     try {
       await auth.signOut();
     } catch {
@@ -550,13 +570,79 @@ function App() {
     localStorage.setItem("sjes_logged_out", "true");
     localStorage.removeItem("sjes_demo_session");
     localStorage.removeItem("sjes_logged_in_user");
+    localStorage.removeItem("sjes_last_activity_at");
     setSession(null);
     setCurrentUser(null);
     setLoggedOut(true);
     setLoginOpen(false);
     setActive("Overview");
-    setToast("Successfully signed out of ERP.");
-  };
+    setToast(reason || "Successfully signed out of ERP.");
+  }, []);
+
+  // Automatic 15-minute idle session logout
+  useEffect(() => {
+    const isSessionActive =
+      !loggedOut &&
+      (!isSupabaseConfigured ||
+        Boolean(session) ||
+        localStorage.getItem("sjes_demo_session") === "true");
+    if (!authReady || !isSessionActive) return;
+
+    const IDLE_LIMIT_MS = 15 * 60 * 1000; // 15 minutes
+    const WARNING_MS = 14 * 60 * 1000; // Warn 1 minute before logout
+
+    if (!localStorage.getItem("sjes_last_activity_at")) {
+      localStorage.setItem("sjes_last_activity_at", String(Date.now()));
+    }
+
+    let warned = false;
+    let lastWrite = 0;
+
+    const recordActivity = () => {
+      const now = Date.now();
+      if (now - lastWrite >= 2000) {
+        lastWrite = now;
+        localStorage.setItem("sjes_last_activity_at", String(now));
+      }
+      warned = false;
+    };
+
+    const checkIdle = () => {
+      const raw = localStorage.getItem("sjes_last_activity_at");
+      const last = raw ? Number(raw) : Date.now();
+      const elapsed = Date.now() - (isNaN(last) ? Date.now() : last);
+
+      if (elapsed >= IDLE_LIMIT_MS) {
+        void handleLogout("Session expired automatically after 15 minutes of inactivity.");
+      } else if (elapsed >= WARNING_MS && !warned) {
+        warned = true;
+        setToast("Session will automatically log out in 1 minute due to inactivity.");
+      }
+    };
+
+    const events: Array<keyof WindowEventMap> = [
+      "mousemove",
+      "mousedown",
+      "keydown",
+      "scroll",
+      "touchstart",
+      "click",
+    ];
+    events.forEach((ev) => window.addEventListener(ev, recordActivity, { passive: true }));
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") checkIdle();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const interval = window.setInterval(checkIdle, 10000);
+    checkIdle();
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, recordActivity));
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(interval);
+    };
+  }, [authReady, loggedOut, session, handleLogout]);
 
   if (!authReady)
     return <div className="auth-loading">Connecting to Supabase…</div>;
@@ -576,6 +662,7 @@ function App() {
           } else {
             syncCurrentUser();
           }
+          localStorage.setItem("sjes_last_activity_at", String(Date.now()));
           setLoggedOut(false);
           localStorage.setItem("sjes_demo_session", "true");
           setActive("Overview");
@@ -985,7 +1072,16 @@ function App() {
         handleGlobalSync={handleGlobalSync}
       />
 
-      <main>
+      <main
+        data-active-module={active}
+        data-active-group={
+          active === "Overview"
+            ? "Dashboard"
+            : modules[active]?.group ||
+              navGroups.find((g) => g.items.includes(active))?.label ||
+              "Master Setup"
+        }
+      >
         {active === "Overview" ? (
           <ProductionDashboard
             choose={choose}
@@ -1027,6 +1123,7 @@ function App() {
           <BooksVendorStudio setToast={setToast} currentUser={currentUser} />
         ) : (
           <>
+            <PageHeader mod={mod} total={filtered.length} />
             {mod.table === "fees_structure" && (
               <FeesStructureNotice
                 feesTableExists={feesTableExists}
@@ -1433,12 +1530,13 @@ function App() {
             localStorage.setItem("sjes_logged_in_user", JSON.stringify(newUser));
             localStorage.removeItem("sjes_logged_out");
             localStorage.setItem("sjes_demo_session", "true");
+            localStorage.setItem("sjes_last_activity_at", String(Date.now()));
             setActive("Overview");
             setLoginOpen(false);
             setToast(`Switched user to ${newUser.user_full_name} (${label(newUser.role)})`);
           }}
           setToast={setToast}
-          onLogout={handleLogout}
+          onLogout={() => void handleLogout()}
         />
       )}
 

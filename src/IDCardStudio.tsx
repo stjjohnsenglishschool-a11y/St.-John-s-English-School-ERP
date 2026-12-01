@@ -849,7 +849,26 @@ export default function IDCardStudio({
   }
 
   return (
-    <div className="studio">
+    <div className="module-view">
+      <div className="module-hero no-print">
+        <div className="hero-left">
+          <span className="overline">ID CARDS &amp; SECURITY PASSES</span>
+          <div className="hero-title-row">
+            <h1>
+              {cardType === 'escort'
+                ? 'Parent & Guardian Escort Card Studio'
+                : cardType === 'employee'
+                ? 'Employee & Faculty Identity Studio'
+                : 'Student Portrait ID Card Studio'}
+            </h1>
+            <span className="count-badge">{people.length} Profiles</span>
+          </div>
+          <p>
+            Print-ready CR80 portrait identity cards and dual-parent escort passes with QR verification and authorised signatory
+          </p>
+        </div>
+      </div>
+      <div className="studio">
       <section
         className="studio-panel"
         style={{
@@ -1157,6 +1176,7 @@ export default function IDCardStudio({
         onVerified={handleScanVerified}
         onSelectPerson={handleSelectPersonFromScan}
       />
+      </div>
     </div>
   )
 }

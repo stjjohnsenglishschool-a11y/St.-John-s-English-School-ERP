@@ -267,6 +267,20 @@ export default function StudentAttendanceStudio({
 
   return (
     <div style={{ display: "grid", gap: "18px" }}>
+      <div className="module-hero">
+        <div className="hero-left">
+          <span className="overline">ATTENDANCE MODULE</span>
+          <div className="hero-title-row">
+            <h1>Student Attendance Register</h1>
+            <span className="count-badge">
+              {selectedClass} · {presentPercent}% Present
+            </span>
+          </div>
+          <p>
+            Class-wise daily attendance marking, late log remarks, and session attendance history
+          </p>
+        </div>
+      </div>
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "4px" }}>
         <button
           onClick={() => setActiveTab("marker")}

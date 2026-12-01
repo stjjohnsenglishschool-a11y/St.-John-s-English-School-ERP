@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   ChevronDown,
   CircleHelp,
+  BarChart3,
 } from "lucide-react";
 import { moduleName } from "../modules";
 import NavGroupIcon from "./NavGroupIcon";
@@ -30,6 +31,10 @@ export default function AppSidebar({
   setNavOpen,
   visibleNavGroups,
 }: AppSidebarProps) {
+  const canViewReports = visibleNavGroups.some((g) =>
+    g.items.includes("reports_analytics")
+  );
+
   return (
     <>
       {mobile && (
@@ -63,9 +68,24 @@ export default function AppSidebar({
             </span>
             <span>Dashboard</span>
           </button>
+          {canViewReports && (
+            <button
+              className={`sidebar-link ${
+                active === "reports_analytics" ? "active" : ""
+              }`}
+              onClick={() => choose("reports_analytics")}
+            >
+              <span className="sidebar-icon" style={{ color: "#0284c7" }}>
+                <BarChart3 />
+              </span>
+              <span>Reports &amp; Analytics</span>
+            </button>
+          )}
           {visibleNavGroups.map((g) => {
             const open = navOpen === g.label;
             const groupActive = g.items.includes(active);
+            const isSingleReports =
+              g.label === "Reports" && g.items.length === 1;
             return (
               <div
                 className={`side-group ${open ? "open" : ""}`}
@@ -74,7 +94,13 @@ export default function AppSidebar({
               >
                 <button
                   className={`side-group-button ${groupActive ? "active" : ""}`}
-                  onClick={() => setNavOpen(open ? "" : g.label)}
+                  onClick={() => {
+                    if (isSingleReports) {
+                      choose(g.items[0]);
+                    } else {
+                      setNavOpen(open ? "" : g.label);
+                    }
+                  }}
                   aria-expanded={open}
                 >
                   <span className="sidebar-icon">

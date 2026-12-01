@@ -268,6 +268,20 @@ export default function EmployeeAttendanceStudio({
 
   return (
     <div style={{ display: "grid", gap: "18px" }}>
+      <div className="module-hero">
+        <div className="hero-left">
+          <span className="overline">ATTENDANCE MODULE</span>
+          <div className="hero-title-row">
+            <h1>Employee Duty &amp; Attendance Register</h1>
+            <span className="count-badge">
+              {total} Staff · {presentPercent}% Present
+            </span>
+          </div>
+          <p>
+            Faculty and non-teaching staff check-in/check-out register, late reporting, and monthly duty history
+          </p>
+        </div>
+      </div>
       <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "4px" }}>
         <button
           onClick={() => setActiveTab("marker")}

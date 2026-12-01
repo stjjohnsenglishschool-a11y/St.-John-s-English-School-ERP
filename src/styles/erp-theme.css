@@ -149,6 +149,7 @@ body, .app {
 .side-group[data-group="Attendance"] .sidebar-icon { color: #0aa767; }
 .side-group[data-group="Finance"] .sidebar-icon { color: #f59e0b; }
 .side-group[data-group="HR"] .sidebar-icon { color: #bd2ce8; }
+.side-group[data-group="Reports"] .sidebar-icon { color: #0284c7; }
 .side-group[data-group="Assets & Inventory"] .sidebar-icon { color: #0bb4ec; }
 .side-group[data-group="ID Cards"] .sidebar-icon { color: #ff4361; }
 .side-group[data-group="Academics"] .sidebar-icon { color: #1671f5; }

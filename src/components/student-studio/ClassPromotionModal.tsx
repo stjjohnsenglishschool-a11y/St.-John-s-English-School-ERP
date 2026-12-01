@@ -207,17 +207,7 @@ export default function ClassPromotionModal({
           overflow: 'hidden',
         }}
       >
-        <div
-          style={{
-            padding: '16px 22px',
-            borderBottom: '1px solid #e2e8f0',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: '#0f3661',
-            color: '#fff',
-          }}
-        >
+        <div className="chromatic-modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <GraduationCap size={22} />
             <div>

@@ -23,12 +23,14 @@ export interface PageHeaderProps {
 
 export function PageHeader({ mod, total }: PageHeaderProps) {
   return (
-    <section className="page-head" style={{ marginBottom: "12px" }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: "12px" }}>
-        <h1 style={{ margin: 0 }}>{moduleName(mod.table)}</h1>
-        <span style={{ fontSize: "13px", color: "#64748b", fontWeight: 600 }}>
-          {total} records
-        </span>
+    <section className="page-head" style={{ marginBottom: "16px" }}>
+      <div>
+        <span className="overline">{mod.group.toUpperCase()} MODULE</span>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          <h1 style={{ margin: 0 }}>{moduleName(mod.table)}</h1>
+          <span className="page-count-inline">{total} records</span>
+        </div>
+        {mod.description && <p>{mod.description}</p>}
       </div>
     </section>
   );

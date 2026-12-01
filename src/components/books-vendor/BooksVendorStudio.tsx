@@ -112,21 +112,23 @@ export default function BooksVendorStudio({
   return (
     <div className="space-y-4">
       {/* Studio Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
-        <div>
-          <h2 className="text-base font-extrabold tracking-tight text-slate-900">
-            Books Vendor Procurement &amp; Accounts
-          </h2>
-          <p className="mt-0.5 text-xs text-slate-500">
+      <div className="module-hero bv-studio-hero">
+        <div className="hero-left">
+          <span className="overline">FINANCE &amp; PROCUREMENT STUDIO</span>
+          <div className="hero-title-row">
+            <h1>Books Vendor Procurement &amp; Accounts</h1>
+            <span className="count-badge">{state.vendors.length} Vendors</span>
+          </div>
+          <p>
             Vendor Master · Dynamic Agreements · PO &amp; GRN · Purchase Billing · Installments · Returns &amp; Existing Bill Credit Adjustment
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="hero-actions" style={{ flexWrap: 'wrap' }}>
           <select
             value={academicYear}
             onChange={(e) => setAcademicYear(e.target.value)}
-            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800"
+            className="h-10 rounded-lg border border-white/40 bg-white px-3 text-xs font-bold text-slate-900"
           >
             {ACADEMIC_YEAR_OPTIONS.map((yr) => (
               <option key={yr} value={yr}>
@@ -139,7 +141,7 @@ export default function BooksVendorStudio({
             type="button"
             onClick={() => void loadAll(true)}
             disabled={loading}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="btn-secondary"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Sync

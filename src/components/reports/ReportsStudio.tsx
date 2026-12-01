@@ -766,7 +766,7 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
           <select
             value={session}
             onChange={(e) => setSession(e.target.value)}
-            style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: 700, background: '#fff' }}
+            style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: 700, background: '#fff', color: '#0f172a' }}
           >
             <option value="ALL">All Academic Sessions</option>
             {ACADEMIC_YEAR_OPTIONS.map((yr) => (
@@ -777,7 +777,7 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
           <select
             value={monthFilter}
             onChange={(e) => setMonthFilter(e.target.value)}
-            style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: 600, background: '#fff' }}
+            style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: 600, background: '#fff', color: '#0f172a' }}
           >
             <option value="ALL">All 12 Months (Apr – Mar)</option>
             {ACADEMIC_MONTHS.map((m) => (

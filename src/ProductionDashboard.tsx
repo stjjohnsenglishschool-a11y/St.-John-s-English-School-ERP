@@ -358,9 +358,10 @@ export default function ProductionDashboard({
     (modKey: string) => {
       if (isAdminOrPrincipal) return true
       if (!allowedModules) return true
+      if (modKey === 'reports_analytics' && (isAccounts || isHr)) return true
       return allowedModules.some((m) => m.toLowerCase().trim() === modKey.toLowerCase().trim())
     },
-    [isAdminOrPrincipal, allowedModules]
+    [isAdminOrPrincipal, allowedModules, isAccounts, isHr]
   )
 
   // Customized KPI Cards based on Role and Permissions
