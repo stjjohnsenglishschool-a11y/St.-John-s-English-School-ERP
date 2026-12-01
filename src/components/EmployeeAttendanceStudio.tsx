@@ -268,37 +268,38 @@ export default function EmployeeAttendanceStudio({
 
   return (
     <div style={{ display: "grid", gap: "18px" }}>
-      <section className="page-head">
-        <div>
-          <span className="overline">FACULTY & STAFF LOGBOOK</span>
-          <h1>Employee Attendance</h1>
-          <p>
-            Daily check-in, check-out duty times, leave tracking and shift status.
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "8px" }}>
-          <button
-            onClick={() => setActiveTab("marker")}
-            style={{
-              background: activeTab === "marker" ? "var(--blue)" : "#fff",
-              color: activeTab === "marker" ? "#fff" : "var(--muted)",
-              border: "1px solid var(--line)",
-            }}
-          >
-            Duty Register
-          </button>
-          <button
-            onClick={() => setActiveTab("history")}
-            style={{
-              background: activeTab === "history" ? "var(--blue)" : "#fff",
-              color: activeTab === "history" ? "#fff" : "var(--muted)",
-              border: "1px solid var(--line)",
-            }}
-          >
-            Staff Log History
-          </button>
-        </div>
-      </section>
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "4px" }}>
+        <button
+          onClick={() => setActiveTab("marker")}
+          style={{
+            padding: "8px 16px",
+            borderRadius: "8px",
+            fontWeight: 700,
+            fontSize: "13px",
+            cursor: "pointer",
+            background: activeTab === "marker" ? "var(--blue)" : "#fff",
+            color: activeTab === "marker" ? "#fff" : "var(--muted)",
+            border: "1px solid var(--line)",
+          }}
+        >
+          Duty Register
+        </button>
+        <button
+          onClick={() => setActiveTab("history")}
+          style={{
+            padding: "8px 16px",
+            borderRadius: "8px",
+            fontWeight: 700,
+            fontSize: "13px",
+            cursor: "pointer",
+            background: activeTab === "history" ? "var(--blue)" : "#fff",
+            color: activeTab === "history" ? "#fff" : "var(--muted)",
+            border: "1px solid var(--line)",
+          }}
+        >
+          Staff Log History
+        </button>
+      </div>
 
       {!canMarkAttendance && (
         <div

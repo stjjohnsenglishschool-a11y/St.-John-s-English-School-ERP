@@ -1,0 +1,2256 @@
+# FINAL MASTER SOFTWARE DEVELOPMENT PROMPT
+
+# School Book Procurement, Vendor Agreement, Inventory, Bill Adjustment & Payment Management ERP
+
+## 1. Project Mission
+
+Act as a senior software architect, ERP specialist, database architect, financial accounting expert, professional UI/UX designer, security engineer and full-stack software developer.
+
+Design and develop a complete, production-ready, enterprise-grade web application for managing a school's book purchasing operations, vendor agreements, publisher-wise discounts, book inventory, purchase bills, installment payments, purchase returns, existing bill adjustments, vendor credits and final account settlements.
+
+The school purchases thousands of books from multiple vendors, publishers and distributors every academic year.
+
+Each vendor may have different commercial agreements, including different discount percentages, negotiated book prices, payment installments, credit periods, return conditions and annual settlement policies.
+
+Sometimes the school returns unsold, excess, damaged or incorrect books to vendors. The corresponding approved return amount must be adjustable against existing outstanding purchase bills, upcoming installments or future purchases.
+
+The software must manage all these activities automatically, accurately and transparently.
+
+Build a real, fully functional application with a connected frontend, backend and PostgreSQL database.
+
+Do not create a frontend-only demonstration, static dashboard, incomplete ERP, dummy calculations or nonfunctional modules.
+
+---
+
+# 2. Application Scope
+
+The application must support:
+
+- Single school with configurable school profile.
+- Multiple academic years and financial years.
+- Unlimited vendors and publishers.
+- Multiple classes, sections and subjects.
+- Unlimited books and book editions.
+- Multiple vendor agreements.
+- Book-wise and publisher-wise discount agreements.
+- Annual book requirement planning.
+- Purchase requisitions and quotations.
+- Purchase orders and partial deliveries.
+- Goods receipt and inspection.
+- Book inventory and warehouse management.
+- Purchase bills and invoice verification.
+- Flexible installment payment agreements.
+- Advance payments and partial payments.
+- Multiple payments against one bill.
+- One payment against multiple bills.
+- Purchase returns and replacement books.
+- Debit notes and vendor credit notes.
+- Return amount adjustment against existing bills.
+- Automatic installment recalculation.
+- Unused vendor credit management.
+- Vendor refunds and credit carry-forward.
+- Vendor ledger and account reconciliation.
+- Annual vendor settlement.
+- Financial reports and management dashboards.
+- Approval workflows and audit history.
+
+The main purpose is school book procurement and vendor financial management, not student fee collection or general school administration.
+
+---
+
+# 3. Technology Stack and Architecture
+
+Use the following recommended technology stack.
+
+## Frontend
+
+- React.js
+- TypeScript
+- Vite
+- Tailwind CSS
+- shadcn/ui
+- TanStack Table
+- TanStack Query
+- React Hook Form
+- Zod validation
+- Recharts
+- Lucide icons
+
+## Backend
+
+- Node.js
+- NestJS
+- REST API
+- Prisma ORM
+- Swagger/OpenAPI documentation
+- Secure authentication
+- Role-based authorization
+- Background job processing
+
+## Database
+
+- PostgreSQL
+- Normalized relational database architecture
+- Foreign key constraints
+- Database transactions
+- Decimal financial calculations
+- Database migrations
+- Automated backup and restoration
+
+## Server
+
+- Ubuntu 24.04 LTS
+- Nginx reverse proxy
+- Docker Compose or systemd services
+- HTTPS/SSL
+- Redis and BullMQ where required
+- Configurable application port
+- Secure environment variables
+
+## Regional Configuration
+
+- Country: India
+- Currency: INR (₹)
+- Time Zone: Asia/Kolkata
+- Date Format: DD-MM-YYYY
+- Number Format: Indian numbering system
+- Language: English
+- Database Encoding: UTF-8
+
+Use a modular monolith architecture with clearly separated business modules.
+
+The frontend must communicate with the backend through secure, versioned APIs.
+
+---
+
+# 4. Main Application Sidebar
+
+Create a professional collapsible sidebar with the following module hierarchy.
+
+## 01. Dashboard
+
+- Executive Dashboard
+- Purchase Dashboard
+- Vendor Dashboard
+- Payment Dashboard
+- Inventory Dashboard
+- Return and Credit Dashboard
+
+## 02. Masters
+
+- School Profile
+- Academic Year
+- Financial Year
+- Class Master
+- Section Master
+- Subject Master
+- Publisher Master
+- Book Category
+- Book Master
+- Class Book Mapping
+- Warehouse Master
+- Unit of Measurement
+- Tax Master
+- HSN Master
+- Payment Mode
+- Bank Account
+- Cost Centre
+- Return Reason
+- Payment Terms Template
+
+## 03. Vendor Management
+
+- Vendor Master
+- Vendor Contacts
+- Vendor Bank Details
+- Vendor Publisher Mapping
+- Vendor Book Catalogue
+- Vendor Documents
+- Vendor Performance
+- Vendor Profile
+
+## 04. Vendor Agreements
+
+- New Agreement
+- Agreement Register
+- Book-wise Discount
+- Publisher-wise Discount
+- Discount Slabs
+- Payment Terms
+- Return Policy
+- Agreement Amendment
+- Agreement Approval
+- Agreement Expiry
+
+## 05. Academic Book Planning
+
+- Student Strength Planning
+- Class-wise Book List
+- Book Requirement Planning
+- Stock Requirement Analysis
+- Purchase Budget
+- Approved Book Requirements
+
+## 06. Procurement
+
+- Purchase Requisition
+- Request for Quotation
+- Vendor Quotation
+- Quotation Comparison
+- Purchase Order
+- Pending Purchase Orders
+
+## 07. Goods Receipt
+
+- Goods Receipt Note
+- Book Inspection
+- Short Supply
+- Damaged Books
+- Wrong Edition
+- Pending Delivery
+- Replacement Tracking
+
+## 08. Inventory
+
+- Current Stock
+- Stock Ledger
+- Warehouse Transfer
+- Stock Reservation
+- Book Distribution
+- Stock Adjustment
+- Physical Stock Verification
+- Damaged Stock
+- Unsold Stock
+- Stock Valuation
+
+## 09. Purchase Billing
+
+- New Purchase Bill
+- Purchase Bill Register
+- Invoice Verification
+- Invoice Discrepancy
+- Outstanding Bills
+- Payment Hold
+- Bill Amendment and Reversal
+
+## 10. Payment Management
+
+- Payment Schedule
+- Installment Register
+- Upcoming Installments
+- Overdue Installments
+- Advance Payment
+- Payment Request
+- Payment Voucher
+- Payment Allocation
+- Payment History
+- Payment Reversal
+- Payment Calendar
+
+## 11. Purchase Return
+
+- New Purchase Return
+- Return Against Purchase Bill
+- Return Against Multiple Bills
+- Return Challan
+- Vendor Return Acceptance
+- Pending Return Confirmation
+- Replacement Books
+- Purchase Return Register
+
+## 12. Bill Adjustment
+
+- Debit Note
+- Vendor Credit Note
+- Existing Bill Adjustment
+- Multiple Bill Adjustment
+- Installment Adjustment
+- Unadjusted Vendor Credit
+- Credit Carry Forward
+- Vendor Refund
+- Adjustment History
+
+## 13. Vendor Accounts
+
+- Vendor Ledger
+- Vendor Outstanding
+- Vendor Advance
+- Vendor Credit Balance
+- Vendor Statement
+- Vendor Reconciliation
+- Annual Settlement
+- No-Dues Confirmation
+
+## 14. Accounts and Finance
+
+- Chart of Accounts
+- Journal Voucher
+- Bank Book
+- Cash Book
+- Accounts Payable
+- Opening Balance
+- Bank Reconciliation
+- Financial Period Closing
+
+## 15. Reports and Analytics
+
+- Purchase Reports
+- Agreement Reports
+- Discount Reports
+- Payment Reports
+- Inventory Reports
+- Return Reports
+- Credit Adjustment Reports
+- Vendor Reports
+- Financial Reports
+- Audit Reports
+
+## 16. Administration
+
+- Users
+- Roles
+- Permissions
+- Approval Workflows
+- Notification Settings
+- Document Management
+- Audit Trail
+- Backup and Restore
+- System Settings
+
+Every applicable module must have list, create, edit, detail, search, filter, sort, pagination, print, export and permission-controlled workflow actions.
+
+---
+
+# 5. Executive Dashboard
+
+Create a professional real-time management dashboard.
+
+## Financial KPI Cards
+
+- Total Gross Purchase Value
+- Total Agreement Discount
+- Total Actual Discount Received
+- Total Net Purchase Value
+- Total Posted Purchase Bills
+- Total Vendor Payments
+- Total Advance Payments
+- Total Purchase Return Value
+- Total Approved Credit Notes
+- Total Adjusted Credit
+- Total Unadjusted Vendor Credit
+- Total Vendor Refund
+- Total Outstanding Payable
+- Total Overdue Payable
+- Payments Due Today
+- Payments Due Within 7 Days
+- Payments Due Within 30 Days
+- Estimated Upcoming Cash Requirement
+
+## Operational KPI Cards
+
+- Total Active Vendors
+- Total Publishers
+- Total Registered Books
+- Total Active Agreements
+- Total Purchase Orders
+- Pending Purchase Orders
+- Total Books Ordered
+- Total Books Received
+- Total Books Pending
+- Total Damaged Books
+- Total Unsold Books
+- Total Returned Books
+- Pending Vendor Return Acceptance
+- Pending Credit Notes
+
+## Dashboard Charts
+
+- Monthly purchase trend
+- Monthly payment trend
+- Vendor-wise purchase value
+- Vendor-wise discount percentage
+- Vendor-wise outstanding balance
+- Paid versus outstanding
+- Purchase versus return value
+- Original bill versus revised payable
+- Publisher-wise purchase analysis
+- Class-wise purchase analysis
+- Payment ageing analysis
+- Upcoming installment forecast
+- Budget versus actual expenditure
+- Annual procurement comparison
+
+Provide academic year, financial year, vendor, publisher, class and date-range filters.
+
+Every KPI and chart must support drill-down into its underlying transactions.
+
+All dashboard data must come from the actual database.
+
+---
+
+# 6. Master Data
+
+## 6.1 School Profile
+
+Fields:
+
+School ID, School Code, School Name, School Logo, School Board, Registration Number, PAN, GSTIN if applicable, Address, City, District, State, PIN Code, Country, Phone, Email, Website, Principal Name, Authorized Signatory, Signature Image, Financial Year Settings and Active Status.
+
+## 6.2 Academic Year
+
+Fields:
+
+Academic Year ID, Year Code, Year Name, Start Date, End Date, Current Year Flag, Status, Closing Date and Remarks.
+
+## 6.3 Financial Year
+
+Fields:
+
+Financial Year ID, Financial Year Name, Start Date, End Date, Current Year Flag, Lock Date, Closing Status and Remarks.
+
+Maintain academic years and financial years independently.
+
+## 6.4 Class Master
+
+Fields:
+
+Class ID, Class Code, Class Name, School Level, Display Sequence, Description and Active Status.
+
+## 6.5 Section Master
+
+Fields:
+
+Section ID, Class ID, Section Name, Student Capacity, Display Sequence and Active Status.
+
+## 6.6 Subject Master
+
+Fields:
+
+Subject ID, Subject Code, Subject Name, Subject Category, Description and Active Status.
+
+## 6.7 Publisher Master
+
+Fields:
+
+Publisher ID, Publisher Code, Publisher Name, Contact Person, Phone, Email, Website, Address, GSTIN, PAN, Remarks and Active Status.
+
+## 6.8 Book Category
+
+Fields:
+
+Category ID, Category Code, Category Name, Description and Active Status.
+
+Support textbooks, workbooks, notebooks, reference books, grammar books, drawing books, teacher editions and other educational materials.
+
+## 6.9 Book Master
+
+Fields:
+
+Book ID, Internal Book Code, ISBN-10, ISBN-13, Barcode, Book Title, Subtitle, Publisher ID, Author, Edition, Publication Year, Language, Subject ID, Category ID, School Board, Curriculum, Unit of Measurement, MRP, Default Purchase Rate, HSN Code, Tax Category, Tax Rate, Book Cover Image, Minimum Stock, Maximum Stock, Reorder Level, Returnable Flag, Description and Active Status.
+
+Different editions of the same title must be separate stock items.
+
+Maintain historical book prices and MRP revisions.
+
+## 6.10 Class Book Mapping
+
+Fields:
+
+Mapping ID, Academic Year ID, Class ID, Subject ID, Book ID, Mandatory or Optional, Quantity Per Student, Teacher Copy Quantity, Display Sequence and Remarks.
+
+## 6.11 Warehouse Master
+
+Fields:
+
+Warehouse ID, Warehouse Code, Warehouse Name, Warehouse Type, Location, Responsible Person and Active Status.
+
+Warehouse types:
+
+- Main Book Store
+- Distribution Store
+- Damaged Book Store
+- Rejected Book Store
+- Return Pending Store
+
+## 6.12 Other Masters
+
+Create appropriate fields and relationships for:
+
+Unit of Measurement, HSN Code, Tax Category, Tax Rate History, Payment Mode, Bank Account, Cost Centre, Expense Category, Return Reason, Cancellation Reason, Transporter, Document Numbering Series and Payment Terms Template.
+
+---
+
+# 7. Vendor Management
+
+## 7.1 Vendor Registration
+
+Fields:
+
+Vendor ID, Vendor Code, Vendor Name, Legal Business Name, Trade Name, Vendor Type, Contact Person, Designation, Mobile Number, Alternate Mobile, WhatsApp Number, Email, Website, GST Registration Type, GSTIN, PAN, MSME Status, Udyam Registration Number, Billing Address, Shipping Address, City, District, State, PIN Code, Country, Default Discount Percentage, Default Payment Terms, Credit Period, Credit Limit, Default Currency, TDS Applicability, Opening Balance Reference, Return Policy, Vendor Rating, Registration Date, Status and Remarks.
+
+Vendor types:
+
+Publisher, Distributor, Wholesaler, Retailer, Authorized Dealer and Other Supplier.
+
+## 7.2 Vendor Contacts
+
+Fields:
+
+Contact ID, Vendor ID, Contact Name, Designation, Department, Phone, WhatsApp Number, Email and Primary Contact Flag.
+
+## 7.3 Vendor Bank Details
+
+Fields:
+
+Bank Detail ID, Vendor ID, Beneficiary Name, Bank Name, Branch Name, Account Number, Confirm Account Number, IFSC Code, Account Type, UPI ID, Cancelled Cheque Attachment, Verification Status, Verified By, Verified Date and Active Status.
+
+Require independent approval for vendor bank account changes.
+
+Mask sensitive account information for unauthorized users.
+
+## 7.4 Vendor Publisher Mapping
+
+Fields:
+
+Mapping ID, Vendor ID, Publisher ID, Authorization Status, Valid From, Valid To, Authorization Document and Remarks.
+
+## 7.5 Vendor Book Catalogue
+
+Fields:
+
+Catalogue ID, Vendor ID, Book ID, Vendor Book Code, MRP, Offered Purchase Rate, Offered Discount, Minimum Order Quantity, Delivery Days, Availability Status, Effective Date and Remarks.
+
+## 7.6 Vendor Profile
+
+Create a comprehensive vendor profile with tabs:
+
+Overview, Contacts, Bank Details, Publishers, Book Catalogue, Agreements, Purchase Orders, Goods Receipts, Purchase Bills, Installments, Payments, Returns, Credit Notes, Bill Adjustments, Vendor Credits, Ledger, Documents and Activity History.
+
+Display total purchases, discounts, returns, payments, outstanding balances and available credits at the top.
+
+---
+
+# 8. Vendor Agreement Management
+
+This is one of the most important modules.
+
+Allow multiple agreements for each vendor, academic year, publisher, book category or individual book.
+
+## 8.1 Agreement Header
+
+Fields:
+
+Agreement ID, Agreement Number, Agreement Version, Parent Agreement ID, Vendor ID, Academic Year ID, Agreement Title, Agreement Type, Agreement Date, Effective From, Effective To, Currency, Estimated Gross Purchase Value, Estimated Net Purchase Value, Minimum Purchase Commitment, Maximum Purchase Commitment, Discount Calculation Basis, Default Discount Percentage, Payment Schedule Scope, Payment Calculation Basis, Default Credit Period, Delivery Terms, Freight Terms, Return Allowed, Return Percentage Limit, Return Deadline, Replacement Conditions, Early Payment Discount, Late Payment Conditions, Return Adjustment Method, Settlement Method, Special Conditions, Agreement Document, Authorized Signatory, Approval Status and Agreement Status.
+
+## 8.2 Agreement Discount Engine
+
+Support:
+
+- Flat percentage discount
+- Fixed amount discount
+- Book-wise discount
+- Publisher-wise discount
+- Category-wise discount
+- Class-wise discount
+- Quantity-based discount
+- Purchase-value-based discount
+- Volume slab discount
+- Additional promotional discount
+- Early-payment discount
+- Annual rebate
+- Free book scheme
+- Fixed negotiated purchase rate
+
+Discount Rule Fields:
+
+Rule ID, Agreement Version ID, Rule Type, Book ID, Publisher ID, Category ID, Class ID, Minimum Quantity, Maximum Quantity, Minimum Purchase Value, Maximum Purchase Value, Discount Percentage, Discount Amount, Fixed Purchase Rate, Priority, Stackable Flag, Effective From, Effective To and Remarks.
+
+Use deterministic discount rule precedence.
+
+Normally, a specific book-level agreement overrides a general vendor-level discount.
+
+Allow configurable rule priority.
+
+Do not combine discounts unless the agreement explicitly permits stacking.
+
+Support progressive and retrospective discount slabs.
+
+## 8.3 Agreement Payment Terms
+
+Create a dynamic installment table with unlimited rows.
+
+Fields:
+
+Payment Term ID, Agreement Version ID, Installment Number, Installment Name, Calculation Type, Percentage, Fixed Amount, Due Date Type, Fixed Due Date, Credit Days, Credit Months, Reference Event, Grace Period, Early Payment Discount, Payment Condition, Holdback Amount and Remarks.
+
+Support:
+
+- 100% advance
+- 100% after delivery
+- 50% advance and 50% after delivery
+- 30%, 30%, 40%
+- 25%, 25%, 25%, 25%
+- Monthly installments
+- Quarterly installments
+- Fixed amount installments
+- Milestone-based installments
+- Custom payment structures
+
+Do not restrict payment terms to three installments.
+
+Percentage-only schedules must total exactly 100%.
+
+Combined fixed amount and percentage schedules must reconcile with the agreed payment base.
+
+## 8.4 Payment Due Date Basis
+
+Support installment due dates based on:
+
+- Agreement signing date
+- Purchase order date
+- Invoice date
+- Goods receipt date
+- Full delivery completion
+- Fixed calendar date
+- Book distribution completion
+- Return period completion
+- Final vendor reconciliation
+
+## 8.5 Payment Schedule Scope
+
+Support schedules against:
+
+- Individual purchase order
+- Individual purchase invoice
+- Multiple consolidated invoices
+- Total annual vendor purchase value
+- Final purchase value after book returns
+
+Distinguish estimated commitments from actual posted liabilities.
+
+Generate provisional annual schedules from estimated purchases and reconcile them against actual posted invoices and credit notes.
+
+## 8.6 Agreement Return Policy
+
+Fields:
+
+Return Policy ID, Agreement Version ID, Return Allowed, Maximum Return Percentage, Return Limit Basis, Return Deadline, Eligible Book Condition, Edition Restrictions, Unsold Books Allowed, Damaged Books Allowed, Replacement Allowed, Return Freight Responsibility, Return Deduction Percentage, Refund Method, Credit Note Deadline and Adjustment Policy.
+
+Return adjustment policies:
+
+- Adjust against original bill
+- Adjust against next unpaid bill
+- Adjust against next installment
+- Adjust against final installment
+- Adjust proportionally across unpaid installments
+- Carry forward to future purchase
+- Adjust during annual settlement
+- Direct refund
+- Manual adjustment
+
+## 8.7 Agreement Version Control
+
+Statuses:
+
+Draft, Submitted, Under Review, Approved, Active, Expired, Suspended, Terminated, Superseded and Closed.
+
+Approved agreement versions must become read-only.
+
+Commercial changes must create new approved versions.
+
+Historical purchase orders, invoices and returns must retain their original agreement references and commercial calculation snapshots.
+
+---
+
+# 9. Academic Book Requirement Planning
+
+## 9.1 Student Strength Planning
+
+Fields:
+
+Planning ID, Academic Year ID, Class ID, Section ID, Existing Student Count, Estimated New Admissions, Confirmed New Admissions, Expected Total Students, Buffer Percentage, Buffer Quantity and Remarks.
+
+## 9.2 Book Requirement Generation
+
+Fields:
+
+Requirement ID, Academic Year ID, Class ID, Subject ID, Book ID, Quantity Per Student, Student Count, Teacher Copy Quantity, Buffer Quantity, Total Requirement, Usable Opening Stock, Reserved Stock, Available Stock, Confirmed Incoming Quantity, Net Purchase Requirement, Estimated MRP, Estimated Discount, Estimated Purchase Cost and Approval Status.
+
+Calculation:
+
+Total Requirement = Student Count × Quantity Per Student + Teacher Copies + Buffer Quantity.
+
+Available Stock = Usable Stock − Reserved Stock.
+
+Net Purchase Requirement = Maximum of zero or Total Requirement − Available Stock − Eligible Confirmed Incoming Quantity.
+
+Prevent the same available or incoming stock from being allocated to multiple requirements.
+
+## 9.3 Purchase Budget
+
+Fields:
+
+Budget ID, Academic Year ID, Financial Year ID, Class ID, Cost Centre ID, Proposed Budget, Approved Budget, Committed Purchase Value, Actual Purchase Value, Available Budget and Approval Status.
+
+Provide budget-exceeding warnings and exception approvals.
+
+Support Excel import and bulk requirement generation.
+
+---
+
+# 10. Purchase Requisition and Quotation
+
+## 10.1 Purchase Requisition
+
+Header Fields:
+
+Requisition ID, Requisition Number, Requisition Date, Academic Year ID, Requested By, Department, Priority, Required By Date, Purpose, Estimated Total, Approval Status and Remarks.
+
+Item Fields:
+
+Book ID, Class ID, Available Stock, Requested Quantity, Approved Quantity, Estimated Rate, Estimated Amount, Suggested Vendor and Remarks.
+
+## 10.2 Request for Quotation
+
+Header Fields:
+
+RFQ ID, RFQ Number, RFQ Date, Academic Year ID, Requisition ID, Submission Deadline, Expected Delivery Date, Selected Vendors, Terms and Status.
+
+Item Fields:
+
+Book ID, Required Quantity, MRP, Required Edition, Publisher ID and Remarks.
+
+## 10.3 Vendor Quotation
+
+Header Fields:
+
+Quotation ID, RFQ ID, Vendor ID, Vendor Quotation Number, Quotation Date, Valid Until, Delivery Period, Freight Charges, Payment Terms, Return Policy, Gross Amount, Discount Amount, Net Amount, Tax Amount, Grand Total and Attachment.
+
+Item Fields:
+
+Book ID, Offered Quantity, MRP, Discount Percentage, Discount Amount, Purchase Rate, Free Quantity, Tax Rate, Net Amount and Delivery Date.
+
+## 10.4 Quotation Comparison
+
+Create a side-by-side vendor comparison grid.
+
+Compare:
+
+Book MRP, discount percentage, net purchase rate, landed cost, free copies, delivery time, payment flexibility, return policy and vendor rating.
+
+Highlight the lowest eligible purchase cost.
+
+Allow selection of different vendors for different books.
+
+Require a selection reason when a higher-cost vendor is selected.
+
+Convert approved quotations into purchase orders or vendor agreements.
+
+---
+
+# 11. Purchase Order Management
+
+## 11.1 Purchase Order Header
+
+Fields:
+
+PO ID, PO Number, PO Date, Academic Year ID, Financial Year ID, Vendor ID, Agreement Version ID, Requisition ID, Quotation ID, Delivery Warehouse, Delivery Address, Expected Delivery Date, Currency, Gross Amount, Line Discount, Additional Discount, Net Amount, Freight, Other Charges, Tax Amount, Round Off, Grand Total, Advance Required, Payment Terms, Approval Status, Receipt Status, Billing Status and Remarks.
+
+## 11.2 Purchase Order Items
+
+Fields:
+
+PO Item ID, PO ID, Book ID, ISBN, Book Title Snapshot, Publisher Snapshot, Edition Snapshot, Class Reference, Ordered Quantity, Free Quantity, MRP, Discount Type, Discount Percentage, Discount Amount, Purchase Rate, Tax Rate, Tax Amount, Line Amount, Received Quantity, Rejected Quantity, Pending Quantity, Cancelled Quantity and Expected Delivery Date.
+
+Automatically fetch approved agreement rates and discounts.
+
+Require approval for manual commercial overrides.
+
+Support multiple deliveries and multiple invoices against one purchase order.
+
+Generate professional printable A4 purchase orders.
+
+Maintain separate approval, delivery and billing statuses.
+
+---
+
+# 12. Goods Receipt and Inspection
+
+## 12.1 Goods Receipt Header
+
+Fields:
+
+GRN ID, GRN Number, Receipt Date, Receipt Time, Vendor ID, PO ID, Delivery Challan Number, Challan Date, Warehouse ID, Transporter ID, Vehicle Number, Received By, Inspected By, Inspection Date, Attachment and Status.
+
+## 12.2 Goods Receipt Items
+
+Fields:
+
+GRN Item ID, GRN ID, PO Item ID, Book ID, Ordered Quantity, Previously Received Quantity, Supplied Quantity, Accepted Quantity, Rejected Quantity, Damaged Quantity, Wrong Edition Quantity, Short Quantity, Excess Quantity, Free Quantity, Accepted Warehouse, Rejected Warehouse, Book Condition and Remarks.
+
+Rules:
+
+- Accepted books increase usable inventory after posting.
+- Rejected books enter a separate rejected-stock location.
+- Shortages do not increase stock.
+- Damaged and wrong-edition quantities must not be counted twice.
+- Unauthorized excess receipt must be prevented.
+- Partial deliveries must remain linked to the original purchase order.
+- Replacement quantities must remain traceable.
+
+Support barcode and ISBN scanning.
+
+Generate GRN, inspection report and shortage statement.
+
+---
+
+# 13. Book Inventory Management
+
+Maintain an immutable stock movement ledger.
+
+Transaction types:
+
+Opening Stock, Purchase Receipt, Purchase Return, Warehouse Transfer, Book Distribution, Distribution Return, Damage Transfer, Stock Adjustment, Write-off and Reversal.
+
+Stock Movement Fields:
+
+Movement ID, Movement Date, Academic Year ID, Book ID, Edition, Source Warehouse, Destination Warehouse, Movement Type, Reference Document Type, Reference Document ID, Quantity In, Quantity Out, Unit Cost, Stock Value, Created By and Posting Status.
+
+Provide:
+
+- Book-wise stock
+- Warehouse-wise stock
+- Publisher-wise stock
+- Class-wise stock requirement
+- Available stock
+- Reserved stock
+- Damaged stock
+- Rejected stock
+- Unsold stock
+- Returnable stock
+- Stock ageing
+- Stock valuation
+- Physical stock verification
+- Stock adjustment
+
+Use configurable FIFO or weighted average inventory costing.
+
+Prevent negative stock unless explicitly authorized.
+
+Maintain original purchase lot and invoice references for return valuation.
+
+Provide an optional book distribution module for class-wise distribution and teacher copies.
+
+---
+
+# 14. Purchase Billing and Invoice Verification
+
+## 14.1 Purchase Invoice Header
+
+Fields:
+
+Invoice ID, Internal Invoice Number, Vendor Invoice Number, Vendor Invoice Date, Posting Date, Academic Year ID, Financial Year ID, Vendor ID, Agreement Version ID, Currency, Billing Address, GSTIN, Place of Supply, Bill Type, Gross Amount, Discount Amount, Net Taxable Amount, Exempt Amount, CGST, SGST, IGST, Freight, Other Charges, Round Off, Invoice Total, Payment Terms, Verification Status, Payment Hold Status, Approval Status, Attachment and Remarks.
+
+## 14.2 Purchase Invoice Items
+
+Fields:
+
+Invoice Item ID, Invoice ID, Book ID, PO Item ID, GRN Item ID, Billed Quantity, Received Quantity, MRP, Agreement Discount, Actual Discount, Purchase Rate, HSN Code, Tax Category, Tax Rate, Tax Amount and Net Line Amount.
+
+## 14.3 Three-Way Matching
+
+Compare:
+
+1. Approved purchase order and agreement.
+2. Actual accepted goods receipt.
+3. Vendor purchase invoice.
+
+Detect:
+
+Quantity mismatch, rate mismatch, discount mismatch, tax mismatch, wrong edition, duplicate invoice and unauthorized charges.
+
+Support multiple purchase orders and goods receipts against one invoice.
+
+Support multiple invoices against one purchase order.
+
+Only verified and approved invoices may become normal payable liabilities.
+
+Approved advances must follow a separate advance-payment workflow.
+
+## 14.4 Purchase Bill Financial Summary
+
+Every purchase bill detail page must display:
+
+- Original Gross Amount
+- Original Discount
+- Original Net Bill Amount
+- Total Payment Made
+- Previous Return Adjustment
+- Current Return Adjustment
+- Total Credit Note Adjustment
+- Other Approved Adjustments
+- Revised Net Liability
+- Outstanding Payable
+- Next Installment Date
+- Bill Payment Status
+
+Never overwrite the original posted purchase bill when a return adjustment is made.
+
+Maintain the original invoice and display the revised payable balance separately.
+
+---
+
+# 15. Payment Schedule and Installment Engine
+
+Build a flexible, independent installment engine.
+
+## 15.1 Payment Schedule Header
+
+Fields:
+
+Schedule ID, Schedule Number, Vendor ID, Agreement Version ID, PO ID where applicable, Invoice ID where applicable, Academic Year ID, Financial Year ID, Schedule Scope, Original Schedule Base, Revised Schedule Base, Schedule Version, Currency, Total Scheduled Amount, Total Allocated Payment, Total Allocated Credit, Total Outstanding Amount and Status.
+
+## 15.2 Installment Details
+
+Fields:
+
+Installment ID, Schedule ID, Installment Number, Installment Name, Percentage, Original Amount, Schedule Adjustment Amount, Revised Scheduled Amount, Due Date, Due Date Basis, Trigger Event, Trigger Date, Grace Days, Paid Amount, Credit Adjustment Amount, Outstanding Amount, Overdue Days, Payment Status and Remarks.
+
+Statuses:
+
+Not Yet Due, Awaiting Milestone, Upcoming, Due Today, Partially Paid, Paid, Overdue, On Hold, Rescheduled, Cancelled and Settled.
+
+## 15.3 Installment Calculation Example
+
+Gross Purchase Value: ₹10,00,000.
+
+Agreement Discount: 30%.
+
+Discount Amount: ₹3,00,000.
+
+Net Purchase Value: ₹7,00,000.
+
+First Installment: 30% = ₹2,10,000.
+
+Second Installment: 30% = ₹2,10,000.
+
+Third Installment: 40% = ₹2,80,000.
+
+The application must calculate these automatically.
+
+## 15.4 Installment Features
+
+Support:
+
+- Unlimited installments
+- Advance payments
+- Partial payments
+- Multiple payments against one installment
+- One payment against multiple installments
+- One payment against multiple invoices
+- Excess payments
+- Unallocated advances
+- Payment hold
+- Payment rescheduling
+- Installment splitting
+- Return credit adjustment
+- Early-payment discount
+- Final balance adjustment
+
+Never modify historical completed payments.
+
+Maintain original schedule values and all subsequent revisions.
+
+Use decimal arithmetic and adjust rounding differences in the final installment.
+
+Do not count the same return credit both as a schedule reduction and an allocated credit.
+
+---
+
+# 16. Vendor Payment Management
+
+## 16.1 Payment Request
+
+Fields:
+
+Request ID, Request Number, Request Date, Vendor ID, Agreement ID, Installment ID, Invoice References, Requested Amount, Approved Amount, Payment Priority, Requested By, Approved By, Approval Date, Payment Reason and Status.
+
+## 16.2 Payment Voucher
+
+Fields:
+
+Payment ID, Voucher Number, Payment Date, Academic Year ID, Financial Year ID, Vendor ID, Payment Type, Payment Mode, School Bank Account, Vendor Bank Account Reference, Paid Amount, Currency, Bank Transaction Reference, UTR Number, Cheque Number, Cheque Date, Instrument Status, TDS Amount if applicable, Other Deduction, Net Bank Payment, Description, Supporting Document, Created By, Verified By, Approved By, Posting Status and Reconciliation Status.
+
+Payment Modes:
+
+Cash, Cheque, NEFT, RTGS, IMPS, UPI, Bank Transfer and Other.
+
+## 16.3 Payment Allocation
+
+Fields:
+
+Allocation ID, Payment ID, Invoice ID, Installment ID, Allocated Amount, Allocation Date, Allocation Type and Remarks.
+
+Support FIFO allocation, manual allocation and agreement-based allocation.
+
+Do not allow allocations above the available payment amount or eligible outstanding liability.
+
+Any excess must become an unallocated vendor advance.
+
+Prevent duplicate payment posting.
+
+Support payment reversal, bounced cheque and failed bank transfer handling.
+
+Generate printable payment vouchers and vendor payment advice.
+
+Do not initiate real bank transfers unless a separately authorized banking integration is implemented.
+
+---
+
+# 17. Advanced Purchase Return Management
+
+This is a mandatory core module.
+
+The school may return books before payment, after partial payment or after full payment.
+
+Returned books may belong to one purchase invoice or multiple invoices.
+
+## 17.1 Purchase Return Header
+
+Fields:
+
+Return ID, Return Number, Return Date, Academic Year ID, Financial Year ID, Vendor ID, Agreement Version ID, Original Invoice References, Original Purchase Order References, Return Type, Return Reason, Warehouse ID, Return Challan Number, Transport Details, Total Return Quantity, Gross Return Amount, Original Discount Amount, Net Return Amount, Tax Adjustment, Return Deduction, Expected Credit Amount, Vendor Accepted Credit Amount, Expected Credit Note Date, Credit Note Number, Adjustment Method, Approval Status, Dispatch Status, Vendor Acceptance Status, Credit Adjustment Status, Supporting Documents and Remarks.
+
+## 17.2 Purchase Return Items
+
+Fields:
+
+Return Item ID, Return ID, Book ID, ISBN, Book Name, Publisher, Edition, Class Reference, Original Invoice ID, Original Invoice Item ID, Original Receipt Item ID, Purchased Quantity, Previously Returned Quantity, Available Return Quantity, Current Return Quantity, Original MRP, Original Discount Percentage, Original Discount Amount, Original Net Purchase Rate, Gross Return Value, Net Return Value, Return Deduction, Tax Adjustment, Final Credit Value, Book Condition, Return Reason and Replacement Required.
+
+## 17.3 Return Categories
+
+- Unsold Books
+- Excess Books
+- Damaged Books
+- Wrong Edition
+- Wrong Title
+- Defective Printing
+- Incorrect Supply
+- Other Approved Reasons
+
+## 17.4 Mandatory Return Rules
+
+Automatically fetch original purchase rates, discounts and tax details.
+
+Never use current MRP or current vendor discount to calculate historical return values.
+
+Prevent return quantities above eligible purchased and available stock quantities.
+
+Validate agreement return deadlines and maximum return percentages.
+
+Require approval for exceptions.
+
+Support returns against multiple purchase invoices of the same vendor.
+
+Generate return challan and vendor acknowledgment.
+
+Track partial vendor acceptance.
+
+Track accepted, rejected and disputed return quantities separately.
+
+Physical return and financial credit must be separate but linked events.
+
+A physical return must reduce stock when posted.
+
+An expected credit must not reduce the posted financial liability until the corresponding financial adjustment is authorized and posted.
+
+---
+
+# 18. Existing Bill Adjustment and Credit Note Engine
+
+This is the most important financial customization of the application.
+
+Whenever the school returns books to a vendor, the approved return amount must be adjustable against existing purchase bills.
+
+## 18.1 Supported Adjustment Methods
+
+Support:
+
+1. Adjustment against original purchase bill.
+2. Adjustment against another outstanding bill of the same vendor.
+3. Adjustment against multiple outstanding bills.
+4. Adjustment against next unpaid installment.
+5. Adjustment against final unpaid installment.
+6. Proportional adjustment across unpaid installments.
+7. Credit carry-forward to future purchases.
+8. Direct vendor refund.
+9. Partial adjustment and partial refund.
+10. Replacement books instead of credit.
+11. Adjustment during annual vendor settlement.
+
+## 18.2 Vendor Credit Note
+
+Fields:
+
+Credit Note ID, Internal Credit Note Number, Vendor Credit Note Number, Credit Note Date, Posting Date, Vendor ID, Agreement Version ID, Purchase Return ID, Original Invoice References, Academic Year ID, Financial Year ID, Reason, Gross Credit Amount, Discount Adjustment, Tax Adjustment, Return Deduction, Approved Credit Amount, Allocated Credit Amount, Refunded Amount, Unallocated Credit Amount, Attachment, Approval Status and Posting Status.
+
+Support debit notes and vendor-issued credit notes.
+
+Prevent the same return from being financially credited twice through both documents.
+
+Maintain claim and settlement relationships.
+
+## 18.3 Existing Bill Adjustment Screen
+
+Create a dedicated financial workspace.
+
+At the top display:
+
+Vendor Name, Total Outstanding Bills, Total Approved Return Credit, Previously Allocated Credit, Available Credit Balance and Current Adjustment Amount.
+
+Display all eligible outstanding bills in an editable data grid.
+
+Grid columns:
+
+- Select Bill
+- Vendor Bill Number
+- Bill Date
+- Original Bill Amount
+- Previous Payment
+- Previous Credit Adjustment
+- Current Outstanding
+- Available Return Credit
+- Current Adjustment Amount
+- Revised Outstanding
+- Next Installment Date
+- Payment Status
+
+Allow the user to select one or multiple bills and allocate approved credits manually.
+
+Provide automatic allocation options:
+
+- Original bill first
+- Oldest outstanding bill first
+- Earliest due installment first
+- Latest bill first
+- Final installment first
+- Proportional allocation
+- Manual allocation
+
+Validate that total allocation does not exceed available approved credit.
+
+Individual bill adjustment must not exceed its eligible outstanding balance.
+
+Prevent adjustment against another vendor's bills.
+
+## 18.4 Bill Adjustment Header
+
+Fields:
+
+Adjustment ID, Adjustment Number, Adjustment Date, Vendor ID, Credit Note ID, Purchase Return ID, Academic Year ID, Financial Year ID, Adjustment Method, Available Credit Before Adjustment, Total Adjustment Amount, Remaining Credit Balance, Approval Status, Posting Status and Remarks.
+
+## 18.5 Bill Adjustment Items
+
+Fields:
+
+Adjustment Item ID, Adjustment ID, Invoice ID, Installment ID where applicable, Original Bill Amount, Previously Paid Amount, Previous Credit Adjustment, Outstanding Before Adjustment, Current Credit Allocation, Outstanding After Adjustment and Remarks.
+
+Maintain complete traceability.
+
+---
+
+# 19. Automatic Installment Recalculation After Book Return
+
+Whenever an approved return credit is allocated against a bill, automatically update its remaining installment obligations.
+
+Support:
+
+- Deduct from next unpaid installment.
+- Deduct from final unpaid installment.
+- Distribute proportionally across remaining installments.
+- Manual allocation by an authorized user.
+
+Preserve completed payments.
+
+Preserve the original installment schedule.
+
+Maintain all adjustment history.
+
+If the return credit exceeds an installment balance, allocate the remainder to another eligible installment or retain it as unallocated vendor credit.
+
+Never generate negative installment balances.
+
+If the invoice is fully paid, retain the approved credit for future adjustment or refund.
+
+## Mandatory Business Example
+
+Gross Book Purchase: ₹10,00,000.
+
+Vendor Discount: 30%.
+
+Original Net Bill: ₹7,00,000.
+
+First Installment: ₹2,10,000 — Paid.
+
+Second Installment: ₹2,10,000 — Paid.
+
+Third Installment: ₹2,80,000 — Pending.
+
+Returned Books Gross MRP: ₹1,00,000.
+
+Original Discount on Returned Books: ₹30,000.
+
+Approved Net Return Credit: ₹70,000.
+
+The system must automatically calculate:
+
+Original Bill Amount: ₹7,00,000.
+
+Total Payment Made: ₹4,20,000.
+
+Approved Return Adjustment: ₹70,000.
+
+Revised Net Liability: ₹6,30,000.
+
+Final Outstanding Installment: ₹2,10,000.
+
+The original purchase invoice must remain ₹7,00,000.
+
+The first and second payment transactions must remain unchanged.
+
+The final installment must show the original amount of ₹2,80,000, return adjustment of ₹70,000 and revised payable amount of ₹2,10,000.
+
+After final payment, the vendor outstanding must become zero.
+
+---
+
+# 20. Vendor Credit Balance and Refund
+
+Create a Vendor Credit Balance module to manage unused approved credits.
+
+## 20.1 Vendor Credit Fields
+
+Credit Balance ID, Vendor ID, Academic Year ID, Financial Year ID, Source Return ID, Source Credit Note ID, Original Credit Amount, Allocated Credit Amount, Refunded Amount, Available Credit Balance, Credit Date, Expiry Date if contractually applicable, Carry Forward Status, Credit Status and Remarks.
+
+Support credits carried forward across academic and financial years.
+
+Do not allow duplicate credit utilization.
+
+Credit balances must be derived from posted credit notes, allocations and refunds.
+
+## 20.2 Vendor Refund Form
+
+Fields:
+
+Refund ID, Refund Number, Refund Date, Vendor ID, Credit Note ID, Credit Balance ID, Refund Amount, Refund Mode, School Bank Account, Transaction Reference, UTR Number, Cheque Number, Supporting Document, Approval Status, Posting Status and Remarks.
+
+A vendor refund must reduce the available vendor credit balance only after successful financial posting.
+
+---
+
+# 21. Vendor Ledger and Account Reconciliation
+
+Create a complete vendor accounts payable subledger.
+
+## 21.1 Vendor Ledger Fields
+
+Ledger Entry ID, Posting Date, Vendor ID, Academic Year ID, Financial Year ID, Document Type, Document Number, Reference Document ID, Debit Amount, Credit Amount, Running Balance, Narration and Posting Status.
+
+Display chronological transactions.
+
+Include:
+
+Opening Balance, Purchase Invoice, Advance Payment, Payment Voucher, Purchase Return Reference, Credit Note, Debit Adjustment, Vendor Refund, Reversal and Settlement.
+
+Physical return references may appear for information but must not create duplicate financial entries.
+
+## 21.2 Vendor Statement
+
+Display:
+
+- Opening Payable
+- Opening Advance
+- Gross Purchase Value
+- Agreement Discount
+- Net Posted Purchases
+- Approved Return Credits
+- Other Financial Adjustments
+- Total Payments
+- Unallocated Advances
+- Unallocated Vendor Credits
+- Vendor Refunds
+- Pending Credit Claims
+- Confirmed Outstanding Payable
+- Disputed Amount
+- Final Settlement Balance
+
+Clearly distinguish gross purchases, net purchases, payable balance and recoverable vendor credits.
+
+## 21.3 Vendor Reconciliation
+
+Allow import of vendor account statements through Excel or CSV.
+
+Provide automatic and manual transaction matching.
+
+Statuses:
+
+Matched, Partially Matched, Unmatched, Disputed, Pending Confirmation and Reconciled.
+
+## 21.4 Annual Vendor Settlement
+
+Fields:
+
+Settlement ID, Settlement Number, Vendor ID, Agreement ID, Academic Year ID, Settlement Date, Total Posted Purchase Value, Total Approved Credits, Total Payments, Unallocated Advances, Unallocated Credits, Pending Claims, Final Payable, Final Recoverable Amount, Settlement Method, Vendor Confirmation, Approval Status and Remarks.
+
+Generate a professional final vendor settlement statement.
+
+Prevent closing agreements with unresolved financial differences unless an authorized exception is recorded.
+
+Support no-dues confirmation.
+
+---
+
+# 22. Accounts and Financial Controls
+
+Implement an integrated accounts payable subledger.
+
+If full accounting is enabled, implement balanced double-entry accounting.
+
+Create appropriate accounts for:
+
+Book Inventory, Purchases, Supplier Payable, Supplier Advance, Bank, Cash, Purchase Discount, Purchase Return, Freight, Tax Accounts, Stock Received Not Billed, Vendor Receivable, Rebate and Financial Adjustments.
+
+Mandatory posting rules:
+
+- Purchase order approval creates a purchase commitment, not a vendor liability.
+- Goods receipt creates stock movement and applicable interim accounting.
+- Approved invoice posting creates a vendor liability.
+- Payment posting reduces liability or creates a vendor advance.
+- Approved credit note posting reduces vendor liability or creates recoverable vendor credit.
+- Credit allocation against an existing invoice must not create another accounting credit.
+- Vendor refund reduces recoverable vendor credit.
+- Physical returns and financial adjustments must reconcile without double counting.
+- Reversals must preserve original transactions.
+- Opening balances must be approved and posted.
+- Financial period locks must prevent unauthorized backdated transactions.
+
+Use accounting ledger entries as the source of financial truth.
+
+Do not maintain conflicting manually editable outstanding balances.
+
+Provide optional Tally-compatible accounting export.
+
+---
+
+# 23. Complete Database Architecture
+
+Create a normalized PostgreSQL database containing the following logical tables.
+
+## System and Security
+
+school_profiles, academic_years, financial_years, users, roles, permissions, user_roles, role_permissions, user_sessions, system_settings, document_sequences, audit_logs, attachments, notifications, notification_preferences, approval_workflows, approval_workflow_steps, approval_requests, approval_actions, period_locks.
+
+## Master Data
+
+classes, sections, subjects, publishers, book_categories, books, book_price_history, class_book_mappings, units_of_measure, warehouses, stock_locations, tax_categories, tax_rate_history, hsn_codes, payment_modes, school_bank_accounts, cost_centres, expense_categories, transporters, return_reasons, cancellation_reasons.
+
+## Vendor Management
+
+vendors, vendor_contacts, vendor_addresses, vendor_bank_accounts, vendor_bank_change_requests, vendor_publishers, vendor_book_catalogues, vendor_documents, vendor_ratings.
+
+## Vendor Agreements
+
+vendor_agreements, agreement_versions, agreement_discount_rules, agreement_discount_slabs, agreement_payment_terms, agreement_return_policies, agreement_clauses, agreement_approval_history, payment_term_templates, payment_term_template_rows.
+
+## Academic Planning
+
+student_strength_plans, book_requirement_headers, book_requirement_items, purchase_budgets, purchase_budget_lines.
+
+## Procurement
+
+purchase_requisitions, purchase_requisition_items, rfqs, rfq_items, rfq_vendors, vendor_quotations, vendor_quotation_items, quotation_comparisons, quotation_awards, purchase_orders, purchase_order_items, purchase_order_status_history.
+
+## Goods Receipt
+
+goods_receipts, goods_receipt_items, inspection_records, receipt_discrepancies, replacement_requests, replacement_request_items.
+
+## Purchase Billing
+
+purchase_invoices, purchase_invoice_items, invoice_po_links, invoice_receipt_links, invoice_matching_results, invoice_charges, invoice_tax_details, invoice_payment_holds.
+
+## Inventory
+
+stock_movements, stock_balances, stock_reservations, stock_cost_layers, stock_transfers, stock_transfer_items, stock_audits, stock_audit_items, stock_adjustments, stock_adjustment_items, book_distributions, book_distribution_items.
+
+## Payment Management
+
+payment_schedules, payment_schedule_invoice_links, payment_schedule_versions, payment_installments, installment_adjustments, payment_requests, payment_request_lines, payment_vouchers, payment_allocations, vendor_advances, advance_allocations, payment_reversals.
+
+## Purchase Returns
+
+purchase_returns, purchase_return_items, purchase_return_invoice_links, return_receipt_links, vendor_return_acceptances, vendor_return_acceptance_items, return_replacement_links.
+
+## Credit Notes and Bill Adjustments
+
+debit_notes, debit_note_items, vendor_credit_notes, vendor_credit_note_items, return_credit_matches, bill_adjustment_headers, bill_adjustment_items, credit_note_invoice_allocations, credit_note_installment_allocations, installment_adjustment_history, vendor_credit_balances, vendor_credit_carry_forwards, vendor_refunds, adjustment_reversals.
+
+## Accounting and Reconciliation
+
+chart_of_accounts, journal_entries, journal_entry_lines, vendor_ledger_entries, opening_balance_entries, bank_statement_imports, bank_statement_lines, bank_reconciliation_matches, vendor_statements, vendor_statement_lines, vendor_reconciliations, vendor_reconciliation_items, settlement_headers, settlement_items.
+
+## Database Standards
+
+Use consistent UUID or BIGINT primary keys.
+
+Use foreign keys and appropriate indexes.
+
+Use NUMERIC decimal data types for financial amounts, percentages and rates.
+
+Use exact decimal arithmetic throughout the backend.
+
+Maintain created_at, created_by, updated_at, updated_by, status and version fields where applicable.
+
+Maintain approval and posting metadata for transactional documents.
+
+Use database transactions for stock posting, invoice posting, payment posting, return posting, credit posting, allocations and reversals.
+
+Implement concurrency protection and idempotent posting.
+
+Prevent deletion of approved or posted transactions.
+
+Deactivate referenced master records rather than deleting them.
+
+Derived balance tables must be transactionally maintained projections, not independent financial records.
+
+---
+
+# 24. Mandatory Database Relationships
+
+Implement the following relationships:
+
+One Publisher to Many Books.
+
+Many Books to Many Classes through Class Book Mapping.
+
+One Vendor to Many Contacts.
+
+One Vendor to Many Bank Accounts.
+
+Many Vendors to Many Publishers.
+
+Many Vendors to Many Books through Vendor Catalogue.
+
+One Vendor to Many Agreements.
+
+One Agreement to Many Agreement Versions.
+
+One Agreement Version to Many Discount Rules.
+
+One Agreement Version to Many Payment Terms.
+
+One Agreement Version to One or More Return Policies.
+
+One Academic Year to Many Book Requirements.
+
+One Purchase Requisition to Many Requisition Items.
+
+One RFQ to Many Vendor Quotations.
+
+One Quotation to Many Quotation Items.
+
+One Vendor to Many Purchase Orders.
+
+One Purchase Order to Many Purchase Order Items.
+
+One Purchase Order Item to Many Goods Receipt Items.
+
+Many Purchase Orders to Many Purchase Invoices.
+
+Many Goods Receipts to Many Purchase Invoices.
+
+One Purchase Invoice to Many Invoice Items.
+
+One Payment Schedule to Many Installments.
+
+Many Invoices to Many Payment Schedules through controlled links.
+
+Many Payment Vouchers to Many Invoices through Payment Allocations.
+
+Many Payment Vouchers to Many Installments through Payment Allocations.
+
+One Purchase Return to Many Return Items.
+
+Many Purchase Returns to Many Original Invoices through Return Invoice Links.
+
+One Purchase Return to Multiple Credit Notes where required.
+
+One Credit Note to Many Bill Adjustment Allocations.
+
+Many Credit Notes to Many Invoices through Credit Allocations.
+
+Many Credit Notes to Many Installments through Installment Credit Allocations.
+
+One Vendor to Many Credit Balance Transactions.
+
+One Vendor to Many Ledger Entries.
+
+One Vendor to Many Reconciliation Records.
+
+Every transaction must be traceable to its source documents.
+
+---
+
+# 25. Financial Calculation Engine
+
+Implement a centralized financial calculation service.
+
+## Purchase Calculations
+
+Gross Purchase Amount = Quantity × Applicable MRP.
+
+Discount Amount = Gross Purchase Amount × Discount Percentage ÷ 100.
+
+Net Purchase Amount = Gross Purchase Amount − Approved Discount Amount.
+
+Invoice Total = Net Line Amounts + Applicable Taxes + Approved Charges − Additional Eligible Discounts + Round Off.
+
+## Return Calculations
+
+Gross Return Value = Return Quantity × Original MRP.
+
+Net Return Value = Return Quantity × Original Net Purchase Rate.
+
+Approved Return Credit = Net Return Value + Applicable Tax Adjustment − Approved Return Deduction.
+
+## Outstanding Calculations
+
+Bill Outstanding = Original Posted Invoice Amount + Posted Payable Adjustments − Posted Payment Allocations − Posted Credit Allocations.
+
+Available Vendor Credit = Posted Credit Amount − Allocated Credit Amount − Refunded Amount.
+
+Available Vendor Advance = Posted Advance Amount − Allocated Advance Amount − Refunded Advance Amount.
+
+Installment Outstanding = Original Installment Amount + Independent Schedule Adjustments − Allocated Payments − Allocated Credits.
+
+Ensure return credits are not counted again through schedule adjustments.
+
+## Overdue Calculations
+
+Overdue Days = Maximum of zero or Current Business Date minus Due Date, where eligible unpaid amounts remain.
+
+Use the configured business date and time zone.
+
+Never display negative payable balances.
+
+Show excess amounts separately as vendor advance or recoverable vendor credit.
+
+Use decimal arithmetic and explicit rounding policies.
+
+Preserve approved calculation snapshots.
+
+---
+
+# 26. Reports and Analytics
+
+Develop professional reports with filters, drill-down, printing, PDF and Excel export.
+
+## Purchase Reports
+
+1. Purchase Register
+2. Vendor-wise Purchase Register
+3. Book-wise Purchase Register
+4. Publisher-wise Purchase Register
+5. Class-wise Purchase Register
+6. Subject-wise Purchase Register
+7. Purchase Order Register
+8. Pending Purchase Order Report
+9. Purchase Order versus Receipt
+10. Purchase Budget versus Actual
+11. Quotation Comparison
+12. Purchase Rate History
+13. Gross versus Net Purchase
+
+## Agreement and Discount Reports
+
+14. Vendor Agreement Register
+15. Active Agreement Report
+16. Expiring Agreement Report
+17. Agreement Discount Report
+18. Book-wise Discount Report
+19. Publisher-wise Discount Report
+20. Agreement versus Actual Discount
+21. Discount Slab Eligibility
+22. Annual Rebate Report
+23. Free Book Entitlement
+24. Agreement Utilization
+
+## Payment Reports
+
+25. Vendor Outstanding Report
+26. Installment Schedule Report
+27. Installment-wise Payment Report
+28. Upcoming Payment Report
+29. Overdue Payment Report
+30. Daily Payment Report
+31. Monthly Payment Report
+32. Vendor Advance Report
+33. Unallocated Payment Report
+34. Payment Voucher Register
+35. Bank-wise Payment Report
+36. Vendor Payable Ageing
+37. Monthly Cash Flow Forecast
+38. Payment Reconciliation
+39. Revised Installment Report
+40. Payment Calendar Report
+
+## Purchase Return and Adjustment Reports
+
+41. Purchase Return Register
+42. Vendor-wise Return Summary
+43. Book-wise Return Summary
+44. Return Challan Register
+45. Pending Vendor Return Acceptance
+46. Pending Credit Note Report
+47. Debit Note Register
+48. Vendor Credit Note Register
+49. Existing Bill Adjustment Register
+50. Original Bill versus Revised Payable
+51. Bill-wise Credit Adjustment
+52. Installment-wise Return Adjustment
+53. Unadjusted Vendor Credit
+54. Vendor Credit Carry Forward
+55. Vendor Refund Report
+56. Return versus Replacement
+57. Return Deadline Report
+58. Return Adjustment Audit Trail
+
+## Inventory Reports
+
+59. Current Stock Report
+60. Stock Ledger
+61. Warehouse-wise Stock
+62. Class-wise Book Availability
+63. Unfulfilled Book Requirement
+64. Stock Valuation
+65. Book Distribution Report
+66. Damaged Stock Report
+67. Rejected Stock Report
+68. Short Supply Report
+69. Unsold Book Report
+70. Stock Ageing Report
+71. Excess Purchase Report
+72. Physical Stock Verification
+
+## Vendor and Finance Reports
+
+73. Vendor Ledger Statement
+74. Vendor Account Statement
+75. Vendor Balance Confirmation
+76. Vendor Final Settlement
+77. Accounts Payable Summary
+78. Vendor Recoverable Credit
+79. Bank Book
+80. Cash Book
+81. Journal Register
+82. Annual Procurement Comparison
+
+## Administration Reports
+
+83. Pending Approval Report
+84. User Activity Report
+85. Document Amendment History
+86. Audit Trail Report
+87. Cancelled Transaction Report
+88. Invoice Discrepancy Report
+
+All financial reports must reconcile with posted accounting and vendor ledger records.
+
+---
+
+# 27. User Roles and Approval Workflows
+
+Create the following roles:
+
+Super Administrator, School Administrator, Principal, Purchase Manager, Purchase Executive, Accountant, Finance Manager, Store Manager, Store Operator, Academic Coordinator, Auditor and Management Viewer.
+
+Implement granular permissions:
+
+View, Create, Edit, Submit, Approve, Reject, Verify, Post, Cancel, Reverse, Print and Export.
+
+Provide configurable amount-based approval limits.
+
+Require maker-checker approval for critical financial transactions.
+
+Prevent unauthorized self-approval.
+
+Create configurable approval workflows for:
+
+Vendor Registration, Vendor Bank Change, Vendor Agreement, Purchase Budget, Purchase Requisition, Purchase Order, Purchase Invoice, Payment Request, Payment Voucher, Purchase Return, Credit Note, Bill Adjustment, Vendor Refund, Stock Adjustment and Final Settlement.
+
+---
+
+# 28. GST and Indian Accounting Requirements
+
+Support effective-dated HSN and tax classification.
+
+Printed textbooks falling under applicable exempt classifications must support nil GST.
+
+Do not assume all books, stationery or educational materials are exempt.
+
+Support:
+
+Nil-rated or exempt items, taxable items, CGST, SGST, IGST, mixed invoices, GSTIN validation, PAN validation and applicable TDS configuration.
+
+Do not hardcode changing statutory rates or thresholds.
+
+Maintain historical tax snapshots.
+
+Require accountant verification of statutory configurations before production deployment.
+
+---
+
+# 29. Professional UI/UX Requirements
+
+Design a premium, modern enterprise ERP interface.
+
+The application must look like professional commercial accounting and procurement software.
+
+Use a sophisticated visual design with navy blue, white, slate grey and teal accents.
+
+Provide light and dark modes.
+
+## Layout
+
+- Collapsible left sidebar
+- Professional top navigation
+- Global search
+- Academic year selector
+- Financial year selector
+- Notification panel
+- User profile
+- Breadcrumb navigation
+- Quick action buttons
+- Compact professional forms
+- Tab-based detail screens
+- Advanced data grids
+- Sticky table headers
+- Sticky action bars
+- Configurable column visibility
+- Saved filters
+- Keyboard shortcuts
+- Responsive layouts
+
+## Data Grid Features
+
+- Column sorting
+- Multi-column filtering
+- Global search
+- Column resizing
+- Column reordering
+- Row selection
+- Bulk operations
+- Pagination
+- Server-side filtering
+- Export to Excel
+- PDF export
+- Print preview
+- Column totals
+- Grand totals
+- Drill-down links
+
+Right-align financial amounts.
+
+Use Indian currency formatting.
+
+Use compact spacing and avoid unnecessary gaps.
+
+Use meaningful status colors:
+
+Green for paid and completed.
+
+Amber for pending and upcoming.
+
+Red for overdue and rejected.
+
+Blue for approved and active.
+
+Grey for draft and inactive.
+
+Purple for credit adjustments where useful.
+
+Do not rely on color alone to communicate status.
+
+Design primarily for Windows desktop and laptop users while maintaining tablet and mobile compatibility.
+
+Do not use excessive gradients, oversized cards or unnecessary animations.
+
+---
+
+# 30. Vendor Financial Workspace
+
+Create a dedicated Vendor Financial Workspace that provides all important financial information on a single screen.
+
+At the top display:
+
+Total Gross Purchase, Total Discount, Net Purchase, Total Payments, Total Return Credits, Total Adjusted Credit, Available Vendor Credit, Vendor Advance, Outstanding Payable and Overdue Payable.
+
+Below the summary, create tabs:
+
+- Purchase Bills
+- Payment Installments
+- Payment History
+- Purchase Returns
+- Credit Notes
+- Bill Adjustments
+- Available Credits
+- Vendor Ledger
+- Reconciliation
+- Final Settlement
+
+Provide quick action buttons:
+
+New Purchase Bill, Record Payment, Return Books, Create Credit Note, Adjust Existing Bill, Apply Vendor Credit, Record Refund and Generate Statement.
+
+The user must be able to navigate from any purchase bill to its related purchase order, goods receipt, payments, returns, credit notes and adjustments.
+
+---
+
+# 31. Notifications and Payment Calendar
+
+Create automatic notifications for:
+
+Agreement Expiry, Delayed Purchase Order, Pending Delivery, Invoice Mismatch, Pending Approval, Upcoming Installment, Overdue Installment, Return Deadline, Pending Vendor Acceptance, Pending Credit Note, Unadjusted Vendor Credit and Annual Settlement.
+
+Support reminder intervals:
+
+30 Days, 15 Days, 7 Days, 3 Days, 1 Day and Due Date.
+
+Provide a payment calendar with day, week, month and agenda views.
+
+Display scheduled amount, paid amount, credit adjustment, revised payable amount and payment status.
+
+Support optional email and authorized messaging integration.
+
+Prevent duplicate reminders.
+
+---
+
+# 32. Document Management and Printing
+
+Allow secure attachments for:
+
+Vendor Documents, Signed Agreements, Quotations, Purchase Orders, Delivery Challans, Goods Receipts, Vendor Invoices, Payment Vouchers, Bank References, Return Challans, Credit Notes and Settlement Statements.
+
+Support PDF, JPG, PNG, XLSX and other approved formats.
+
+Maintain document metadata and version history.
+
+Generate professional A4 printable documents for:
+
+- Vendor Agreement
+- Purchase Requisition
+- Request for Quotation
+- Purchase Order
+- Goods Receipt Note
+- Purchase Bill Summary
+- Payment Schedule
+- Payment Voucher
+- Payment Advice
+- Return Challan
+- Debit Note
+- Credit Adjustment Statement
+- Revised Bill Outstanding Statement
+- Vendor Ledger
+- Vendor Account Statement
+- Final Settlement Statement
+- No-Dues Confirmation
+
+Include school logo, school details, document number, date, vendor details, item details, financial summary, terms and authorized signature where applicable.
+
+---
+
+# 33. Excel Import and Export
+
+Provide Excel import functionality for:
+
+Book Master, Publisher Master, Vendor Master, Vendor Catalogue, Class Book Mapping, Book Requirements, Agreement Discount Rules, Opening Stock, Opening Vendor Balances, Purchase Invoice Data and Vendor Statements.
+
+Provide downloadable import templates.
+
+Validate data before importing.
+
+Display row-wise errors and duplicate warnings.
+
+Provide import preview and confirmation.
+
+Use transactional import where appropriate.
+
+Never silently overwrite approved or posted transactions.
+
+Export all applicable reports and data grids to professionally formatted Excel files.
+
+---
+
+# 34. Security and Audit Trail
+
+Implement:
+
+Secure authentication, Argon2id or bcrypt password hashing, role-based authorization, secure session management, HTTPS, input validation, CSRF protection where applicable, rate limiting, SQL injection prevention, secure file uploads and secret management.
+
+Never expose database credentials or secrets in frontend code.
+
+Maintain an immutable or tamper-evident audit trail.
+
+Audit Fields:
+
+Audit ID, User ID, Module, Action, Record ID, Date and Time, Previous Values, New Values, Change Reason, Approval Reference and Request Metadata.
+
+Record all critical activities:
+
+Agreement Amendment, Discount Override, Vendor Bank Change, Purchase Bill Posting, Payment Posting, Purchase Return, Credit Note Posting, Existing Bill Adjustment, Installment Recalculation, Vendor Credit Allocation, Refund, Cancellation, Reversal and Settlement.
+
+Protect sensitive vendor banking information.
+
+---
+
+# 35. REST API Architecture
+
+Use versioned APIs under /api/v1/.
+
+Create complete APIs for:
+
+Authentication, Users, Roles, Permissions, School Profile, Academic Years, Financial Years, Classes, Sections, Subjects, Books, Publishers, Vendors, Vendor Agreements, Discount Rules, Payment Terms, Academic Planning, Purchase Requisitions, RFQs, Quotations, Purchase Orders, Goods Receipts, Inventory, Purchase Invoices, Payment Schedules, Installments, Payment Requests, Payment Vouchers, Payment Allocations, Purchase Returns, Vendor Acceptance, Credit Notes, Debit Notes, Bill Adjustments, Vendor Credits, Refunds, Vendor Ledgers, Reconciliation, Settlements, Reports, Documents, Notifications and Settings.
+
+Use explicit workflow actions for submit, approve, reject, post, reverse and close.
+
+Provide consistent API responses, validation errors, pagination, filtering and sorting.
+
+Enforce all permissions and business rules on the backend.
+
+Generate complete Swagger/OpenAPI documentation.
+
+---
+
+# 36. Mandatory End-to-End Acceptance Tests
+
+## Test Case 1: Three-Part Payment
+
+Gross Purchase: ₹10,00,000.
+
+Discount: 30%.
+
+Net Bill: ₹7,00,000.
+
+Installments: 30%, 30%, 40%.
+
+Expected installment amounts:
+
+₹2,10,000, ₹2,10,000 and ₹2,80,000.
+
+## Test Case 2: Book Return After Partial Payment
+
+Original Bill: ₹7,00,000.
+
+Payment Completed: ₹4,20,000.
+
+Approved Return Credit: ₹70,000.
+
+Expected Outstanding: ₹2,10,000.
+
+Original invoice and completed payments must remain unchanged.
+
+## Test Case 3: Return Adjustment Across Multiple Bills
+
+Bill A Outstanding: ₹40,000.
+
+Bill B Outstanding: ₹80,000.
+
+Approved Return Credit: ₹60,000.
+
+Allocate ₹40,000 to Bill A and ₹20,000 to Bill B.
+
+Expected Bill A Outstanding: ₹0.
+
+Expected Bill B Outstanding: ₹60,000.
+
+Expected Available Credit: ₹0.
+
+## Test Case 4: Return After Full Payment
+
+Original Bill: ₹1,00,000.
+
+Already Paid: ₹1,00,000.
+
+Approved Return Credit: ₹20,000.
+
+Expected Bill Outstanding: ₹0.
+
+Expected Available Vendor Credit: ₹20,000.
+
+## Test Case 5: Excess Return Credit
+
+Existing Outstanding: ₹30,000.
+
+Approved Return Credit: ₹50,000.
+
+Expected Outstanding: ₹0.
+
+Expected Remaining Vendor Credit: ₹20,000.
+
+## Test Case 6: Credit Adjustment Against Future Bill
+
+Available Vendor Credit: ₹20,000.
+
+New Purchase Bill: ₹75,000.
+
+Credit Allocated: ₹20,000.
+
+Expected New Bill Outstanding: ₹55,000.
+
+Expected Remaining Vendor Credit: ₹0.
+
+## Test Case 7: Return Pending Vendor Acceptance
+
+Returned Book Value: ₹50,000.
+
+Vendor Acceptance: Pending.
+
+Expected physical stock reduction: Posted return quantity.
+
+Expected Pending Credit Claim: ₹50,000.
+
+Expected Financial Liability Reduction: ₹0 until authorized financial posting.
+
+## Test Case 8: Vendor Refund
+
+Available Vendor Credit: ₹25,000.
+
+Vendor Refund Received: ₹15,000.
+
+Expected Remaining Vendor Credit: ₹10,000.
+
+## Test Case 9: Advance Payment
+
+Advance Paid: ₹50,000.
+
+Subsequent Purchase Bill: ₹2,00,000.
+
+Advance Allocated: ₹50,000.
+
+Expected Outstanding: ₹1,50,000.
+
+## Test Case 10: Payment Reversal
+
+Original Outstanding: ₹1,00,000.
+
+Payment Posted: ₹40,000.
+
+Outstanding After Payment: ₹60,000.
+
+Payment Reversed: ₹40,000.
+
+Expected Outstanding After Reversal: ₹1,00,000.
+
+## Additional Mandatory Tests
+
+- Partial delivery
+- Excess delivery
+- Short supply
+- Wrong edition
+- Damaged book receipt
+- Duplicate purchase invoice
+- Duplicate payment posting
+- Duplicate credit utilization
+- Return quantity exceeding purchased quantity
+- Return after agreement expiry
+- Expired discount rule
+- Multiple agreement versions
+- Concurrent credit allocation
+- Concurrent payment posting
+- Unauthorized bank account change
+- Financial-year closing
+- Unauthorized backdated transaction
+- User permission restrictions
+- Database backup and restoration
+
+All tests must reconcile with the stock ledger, purchase register, payment register, credit note register, vendor ledger and installment schedule.
+
+Use a separate test database.
+
+Never insert demonstration transactions into production financial records.
+
+---
+
+# 37. Backup, Performance and Deployment
+
+Create a production-ready deployment package.
+
+Provide:
+
+- Complete frontend source code
+- Complete backend source code
+- PostgreSQL schema
+- Database migration files
+- Environment configuration template
+- Nginx configuration
+- Docker Compose or systemd configuration
+- SSL setup instructions
+- Health-check endpoints
+- Application logging
+- Database backup scripts
+- Document backup scripts
+- Restoration procedures
+- Deployment documentation
+
+Use a separate application database and database user.
+
+Never modify unrelated existing databases, applications or services.
+
+Keep the application port configurable.
+
+Implement automated backup retention.
+
+Test database and document restoration.
+
+Use database indexes, server-side pagination, efficient queries and background processing for large reports.
+
+---
+
+# 38. Development Execution Strategy
+
+Before starting implementation, inspect the existing project directory and development environment.
+
+If an existing application is present, preserve its working functionality and data.
+
+Do not delete unrelated files or databases.
+
+## Phase 1: Foundation
+
+Create architecture documentation, ER diagram, database schema, project structure, authentication, roles, permissions and professional application layout.
+
+## Phase 2: Master Data
+
+Implement school profile, academic years, financial years, classes, subjects, publishers, books, warehouses and vendors.
+
+## Phase 3: Agreement Engine
+
+Implement vendor agreements, discount rules, discount slabs, payment terms, return policies and agreement version control.
+
+## Phase 4: Academic Planning and Procurement
+
+Implement book requirements, budgets, requisitions, quotations, quotation comparison and purchase orders.
+
+## Phase 5: Goods Receipt and Inventory
+
+Implement goods receipts, inspection, stock ledger, warehouse management and book distribution.
+
+## Phase 6: Purchase Billing
+
+Implement purchase invoices, three-way matching, approval, posting and vendor payable accounting.
+
+## Phase 7: Payment Management
+
+Implement payment schedules, installments, advance payments, payment vouchers and payment allocations.
+
+## Phase 8: Returns and Financial Adjustments
+
+Implement purchase returns, vendor acceptance, credit notes, debit notes, existing bill adjustments, automatic installment recalculation, unused credits and refunds.
+
+## Phase 9: Vendor Accounts
+
+Implement vendor ledger, statements, reconciliation and annual settlement.
+
+## Phase 10: Reporting and Administration
+
+Implement dashboards, all reports, PDF printing, Excel import/export, notifications, audit trail and settings.
+
+## Phase 11: Testing and Production Deployment
+
+Perform integration testing, financial reconciliation testing, security testing, performance testing, backup testing and production deployment preparation.
+
+At the end of every phase, verify:
+
+Database schema, migrations, backend APIs, frontend forms, permissions, business calculations, automated tests and integration with existing modules.
+
+Do not proceed with unresolved critical financial or security errors.
+
+---
+
+# 39. Final Deliverables
+
+Deliver:
+
+1. Fully functional web application.
+2. Complete frontend source code.
+3. Complete backend source code.
+4. PostgreSQL database schema.
+5. Database migrations.
+6. Complete ER diagram.
+7. Database relationship documentation.
+8. API documentation.
+9. Business calculation documentation.
+10. User role and permission matrix.
+11. Approval workflow documentation.
+12. Automated unit tests.
+13. Automated integration tests.
+14. End-to-end acceptance tests.
+15. Professional printable documents.
+16. Excel import and export functionality.
+17. User manual.
+18. Server deployment guide.
+19. Backup and restoration guide.
+20. Production readiness checklist.
+
+---
+
+# 40. Final Mandatory Development Instructions
+
+Do not create placeholder pages.
+
+Do not create nonfunctional buttons.
+
+Do not use hardcoded dashboard values.
+
+Do not create dummy financial calculations.
+
+Do not leave forms disconnected from the database.
+
+Do not store financial calculations using floating-point arithmetic.
+
+Do not overwrite original posted purchase bills when books are returned.
+
+Do not modify historical completed payments.
+
+Do not allow duplicate credit utilization.
+
+Do not count a return credit twice.
+
+Do not allow unauthorized negative stock.
+
+Do not allow unauthorized financial posting.
+
+Do not delete posted transactions.
+
+Do not modify unrelated databases or existing applications.
+
+Every module must be fully connected.
+
+Every transaction must be traceable.
+
+Every financial report must reconcile.
+
+Every calculation must be validated on the backend.
+
+Every approval must be recorded.
+
+Every critical change must have an audit trail.
+
+The final application must be accurate, secure, reliable, professional, scalable and suitable for real day-to-day school book procurement operations.
+
+The highest development priorities are:
+
+Vendor Agreement Management, Discount Accuracy, Purchase Bill Management, Flexible Installment Payments, Book Return Management, Existing Bill Adjustment, Vendor Credit Management and Accurate Vendor Account Settlement.
+
+Begin by preparing the complete architecture, database schema, ER diagram and implementation plan. Then implement the application phase by phase until all mandatory functionality and acceptance tests are completed.
+
+Do not stop after creating the design or project skeleton. Build the complete working application.

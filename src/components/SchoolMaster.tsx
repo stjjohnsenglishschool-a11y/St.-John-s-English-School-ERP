@@ -191,30 +191,65 @@ export default function SchoolMaster({
 
   return (
     <div style={{ display: "grid", gap: "16px" }}>
-      <section className="page-head" style={{ marginBottom: "4px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <div
+      {/* Navigation Tabs Bar */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          borderBottom: "1px solid var(--line)",
+          gap: "8px",
+          marginBottom: "8px",
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ display: "flex", gap: "8px" }}>
+          <button
+            type="button"
+            onClick={() => setActiveTab("profile")}
             style={{
-              width: "40px",
-              height: "40px",
-              borderRadius: "10px",
-              background: "var(--blue, #2563eb)",
-              color: "#ffffff",
+              padding: "10px 18px",
+              border: "none",
+              borderBottom:
+                activeTab === "profile" ? "2.5px solid var(--blue, #2563eb)" : "2.5px solid transparent",
+              background: "transparent",
+              color: activeTab === "profile" ? "var(--blue, #2563eb)" : "#64748b",
+              fontWeight: 800,
+              fontSize: "13px",
+              cursor: "pointer",
               display: "flex",
               alignItems: "center",
-              justifyContent: "center",
-              boxShadow: "0 2px 4px rgba(37,99,235,0.2)",
+              gap: "8px",
             }}
           >
-            <School size={22} />
-          </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: "20px", fontWeight: 800, color: "#0f172a" }}>
-              School Master Setup
-            </h1>
-          </div>
+            <Building2 size={16} />
+            School Profile
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("income_heads")}
+            style={{
+              padding: "10px 18px",
+              border: "none",
+              borderBottom:
+                activeTab === "income_heads" ? "2.5px solid var(--blue, #2563eb)" : "2.5px solid transparent",
+              background: "transparent",
+              color: activeTab === "income_heads" ? "var(--blue, #2563eb)" : "#64748b",
+              fontWeight: 800,
+              fontSize: "13px",
+              cursor: "pointer",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+            }}
+          >
+            <Layers size={16} />
+            Income Heads & Types
+          </button>
         </div>
-        <div style={{ display: "flex", gap: "10px" }}>
+
+        <div style={{ paddingBottom: "6px" }}>
           {activeTab === "profile" && (
             !isEditing ? (
               <button
@@ -251,60 +286,6 @@ export default function SchoolMaster({
             )
           )}
         </div>
-      </section>
-
-      {/* Navigation Tabs */}
-      <div
-        style={{
-          display: "flex",
-          borderBottom: "1px solid var(--line)",
-          gap: "8px",
-          marginBottom: "8px",
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setActiveTab("profile")}
-          style={{
-            padding: "10px 18px",
-            border: "none",
-            borderBottom:
-              activeTab === "profile" ? "2.5px solid var(--blue, #2563eb)" : "2.5px solid transparent",
-            background: "transparent",
-            color: activeTab === "profile" ? "var(--blue, #2563eb)" : "#64748b",
-            fontWeight: 800,
-            fontSize: "13px",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-          }}
-        >
-          <Building2 size={16} />
-          School Profile
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("income_heads")}
-          style={{
-            padding: "10px 18px",
-            border: "none",
-            borderBottom:
-              activeTab === "income_heads" ? "2.5px solid var(--blue, #2563eb)" : "2.5px solid transparent",
-            background: "transparent",
-            color: activeTab === "income_heads" ? "var(--blue, #2563eb)" : "#64748b",
-            fontWeight: 800,
-            fontSize: "13px",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-          }}
-        >
-          <Layers size={16} />
-          Income Heads & Types
-        </button>
       </div>
 
       {activeTab === "income_heads" ? (

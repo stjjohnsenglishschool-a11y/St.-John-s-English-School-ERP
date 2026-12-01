@@ -86,6 +86,7 @@ export const ALL_SUBMENU_MODULES = [
   { key: 'expense_master', label: 'Expenses', group: 'Finance' },
   { key: 'income_master', label: 'Income', group: 'Finance' },
   { key: 'salary_slip', label: 'Salary / Payroll', group: 'Finance' },
+  { key: 'books_vendor', label: 'Books Vendor', group: 'Finance' },
   { key: 'leave_application', label: 'Leave Application', group: 'HR' },
   { key: 'leave_balance', label: 'Leave Balance', group: 'HR' },
   { key: 'leave_ledger', label: 'Leave Ledger', group: 'HR' },
@@ -401,7 +402,7 @@ export const modules: Record<string, Module> = {
         password: 'principal123',
         department: 'Management',
         role: 'principal',
-        allowed_modules: ['school_master', 'department_master', 'class_master', 'student_master', 'employee_master', 'student_attendance', 'employee_attendance', 'fees_collection', 'notice_automation'],
+        allowed_modules: ['school_master', 'department_master', 'class_master', 'student_master', 'employee_master', 'student_attendance', 'employee_attendance', 'fees_collection', 'books_vendor', 'notice_automation'],
         status: 'active',
         is_active: true,
       },
@@ -421,7 +422,7 @@ export const modules: Record<string, Module> = {
         password: 'accounts123',
         department: 'Accounts & Finance',
         role: 'accounts',
-        allowed_modules: ['fees_collection', 'expense_master', 'income_master', 'salary_slip', 'vendor_master'],
+        allowed_modules: ['fees_collection', 'expense_master', 'income_master', 'salary_slip', 'books_vendor', 'vendor_master'],
         status: 'active',
         is_active: true,
       },
@@ -649,6 +650,15 @@ export const modules: Record<string, Module> = {
       f('status', 'Status', 'select', false, ['draft', 'generated', 'paid', 'cancelled']),
     ],
     columns: ['employee_name', 'month', 'year', 'gross_salary', 'lwp_deduction', 'total_deductions', 'net_salary', 'status'],
+  },
+  'books_vendor': {
+    title: 'books_vendor',
+    group: 'Finance',
+    table: 'book_vendors',
+    primaryKey: 'vendor_id',
+    description: 'School book procurement, vendor agreements, PO, GRN, billing, installments, returns & existing bill credit adjustments',
+    fields: [],
+    columns: ['vendor_code', 'vendor_name', 'vendor_type', 'mobile', 'status'],
   },
   'leave_application': {
     title: 'leave_application',
@@ -973,7 +983,7 @@ export const navGroups: NavGroup[] = [
   group('Finance', [
     {
       label: 'Financial Operations',
-      items: ['fees_collection', 'expense_master', 'income_master', 'salary_slip'],
+      items: ['fees_collection', 'expense_master', 'income_master', 'salary_slip', 'books_vendor'],
     },
   ]),
   group('HR', [
@@ -1031,6 +1041,7 @@ export const label = (key: string) => {
   if (key === 'expense_master') return 'Expenses'
   if (key === 'income_master') return 'Income'
   if (key === 'salary_slip') return 'Salary / Payroll'
+  if (key === 'books_vendor') return 'Books Vendor'
   if (key === 'leave_application') return 'Leave Application'
   if (key === 'leave_balance') return 'Leave Balance'
   if (key === 'leave_ledger') return 'Leave Ledger'

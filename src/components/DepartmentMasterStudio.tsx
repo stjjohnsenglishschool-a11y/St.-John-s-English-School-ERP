@@ -399,16 +399,6 @@ export default function DepartmentMasterStudio({
 
   return (
     <div style={{ padding: "0 0 32px 0" }}>
-      {/* Header */}
-      <section className="page-head" style={{ marginBottom: "20px" }}>
-        <div>
-          <h2>Department Master</h2>
-          <p>
-            Manage teaching, administrative and operational departments · {totalCount} departments registered
-          </p>
-        </div>
-      </section>
-
       {/* KPI Stats Grid */}
       <div
         style={{

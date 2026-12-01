@@ -42,13 +42,14 @@ import LeaveApprovalModal from "./components/LeaveApprovalModal";
 import LetterPrintModal from "./components/LetterPrintModal";
 import StudentMasterStudio from "./components/StudentMasterStudio";
 import EmployeeMasterStudio from "./components/EmployeeMasterStudio";
+import BooksVendorStudio from "./components/books-vendor/BooksVendorStudio";
 import CsvImportModal from "./components/CsvImportModal";
 import IncomeHeadUploadModal from "./components/IncomeHeadUploadModal";
 import DigitalVerificationModal, { VerificationData } from "./components/DigitalVerificationModal";
 import { downloadSampleCsv, sanitizeRecordForTable } from "./lib/csvUtils";
 import { getLeaveSession, syncAllStaffPLBalances } from "./lib/leaveSalaryRules";
 import RecordModal from "./components/RecordModal";
-import DataTable, { PageHeader } from "./components/DataTable";
+import DataTable from "./components/DataTable";
 import LoginModal from "./components/LoginModal";
 import AppHeader from "./components/AppHeader";
 import AppSidebar from "./components/AppSidebar";
@@ -1016,6 +1017,8 @@ function App() {
             onUploadCsv={() => setCsvModalOpen(true)}
             initialType={active === "teacher_idcard" ? "employee" : active === "escort_card" ? "escort" : "student"}
           />
+        ) : active === "books_vendor" ? (
+          <BooksVendorStudio setToast={setToast} currentUser={currentUser} />
         ) : (
           <>
             {mod.table === "fees_structure" && (
@@ -1050,13 +1053,6 @@ function App() {
               <LetterNotices
                 modTable={mod.table}
                 isStaffOrTeacher={isStaffOrTeacher}
-              />
-            )}
-
-            {mod.table !== "leave_balance" && (
-              <PageHeader
-                mod={mod}
-                total={filtered.length}
               />
             )}
 
