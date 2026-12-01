@@ -10,7 +10,7 @@ export interface MergedIncomeHeadOption {
 
 type FeeDetailsSectionProps = {
   incomeCategory: string;
-  setIncomeCategory: (cat: string) => void;
+  onIncomeCategoryChange: (cat: string) => void;
   feeType: string;
   onFeeTypeChange: (type: string) => void;
   feesAmount: number;
@@ -24,7 +24,7 @@ type FeeDetailsSectionProps = {
 
 export const FeeDetailsSection: React.FC<FeeDetailsSectionProps> = ({
   incomeCategory,
-  setIncomeCategory,
+  onIncomeCategoryChange,
   feeType,
   onFeeTypeChange,
   feesAmount,
@@ -35,8 +35,14 @@ export const FeeDetailsSection: React.FC<FeeDetailsSectionProps> = ({
   incomeHeads,
   mode,
 }) => {
+  const categoryMatchedHeads = incomeHeads
+    .filter((h) => h.head_category === incomeCategory)
+    .map((h) => h.head_name)
+    .filter(Boolean);
+
   const allHeadNames = Array.from(
     new Set([
+      ...categoryMatchedHeads,
       ...(feeType ? [feeType] : []),
       ...FEE_TYPES,
       ...incomeHeads.map((h) => h.head_name).filter(Boolean),
@@ -90,7 +96,7 @@ export const FeeDetailsSection: React.FC<FeeDetailsSectionProps> = ({
           </label>
           <select
             value={incomeCategory}
-            onChange={(e) => setIncomeCategory(e.target.value)}
+            onChange={(e) => onIncomeCategoryChange(e.target.value)}
             disabled={mode === "view"}
             style={{
               width: "100%",

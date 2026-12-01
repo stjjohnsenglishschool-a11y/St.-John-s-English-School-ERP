@@ -168,16 +168,12 @@ export default function FeeCollectionModal({
     const defaultMonth = ACADEMIC_MONTHS[academicIdx] || "September";
 
     if (initialData && Object.keys(initialData).length > 0) {
-      const initScope =
-        initialData.receipt_scope === "general" ||
-        initialData.admission_no === "INC-COUNTER"
-          ? "general"
-          : "student";
-      setReceiptScope(initScope);
+      setReceiptScope("student");
       setReceivedFrom(
         String(
           initialData.received_from ||
-            (initScope === "general" ? initialData.student_name || "" : "")
+            initialData.student_name ||
+            ""
         )
       );
       setIncomeCategory(String(initialData.income_category || "Fee Income"));
@@ -269,7 +265,7 @@ export default function FeeCollectionModal({
 
   // Compute student paid months, due months, and unsettled previous carry-forward receipts
   const studentFeeStatus = useMemo(() => {
-    if (receiptScope === "general" || (!admissionNo && !studentId)) {
+    if ((!admissionNo || admissionNo === "INC-COUNTER") && !studentId) {
       return {
         paidMonths: new Set<string>(),
         dueMonths: [] as string[],
@@ -282,8 +278,7 @@ export default function FeeCollectionModal({
 
     const matches = feeHistory.filter(
       (f) =>
-        f.receipt_scope !== "general" &&
-        ((admissionNo && f.admission_no === admissionNo) ||
+        ((admissionNo && admissionNo !== "INC-COUNTER" && f.admission_no === admissionNo) ||
           (studentId && f.student_id === studentId))
     );
 
@@ -319,7 +314,18 @@ export default function FeeCollectionModal({
 
     const dueMonths = ACADEMIC_MONTHS.filter((m) => !paid.has(m));
     return { paidMonths: paid, dueMonths, unsettledReceipts };
-  }, [feeHistory, admissionNo, studentId, alreadySettledReceiptKeys, initialData, receiptScope]);
+  }, [feeHistory, admissionNo, studentId, alreadySettledReceiptKeys, initialData]);
+
+  // Handle Income Category selection
+  const handleIncomeCategoryChange = (nextCategory: string) => {
+    setIncomeCategory(nextCategory);
+    if (mode !== "create") return;
+
+    const firstHeadForCat = incomeHeads.find((h) => h.head_category === nextCategory);
+    if (firstHeadForCat) {
+      handleFeeTypeChange(firstHeadForCat.head_name);
+    }
+  };
 
   // Handle Fee / Income Head selection
   const handleFeeTypeChange = (nextType: string) => {
@@ -356,7 +362,7 @@ export default function FeeCollectionModal({
     );
     if (headMatch) {
       setIncomeCategory(headMatch.head_category);
-      if (headMatch.default_amount > 0) {
+      if (headMatch.default_amount >= 0) {
         setFeesAmount(headMatch.default_amount);
       }
     }
@@ -364,7 +370,7 @@ export default function FeeCollectionModal({
 
   // Lookup fee amount from fees_structure whenever class changes in create mode
   useEffect(() => {
-    if (mode !== "create" || receiptScope === "general" || !className || !feeType) return;
+    if (mode !== "create" || !className || !feeType) return;
 
     const targetClass = className.trim().toUpperCase();
     const targetFeeType = feeType.trim().toLowerCase();
@@ -378,19 +384,21 @@ export default function FeeCollectionModal({
     if (matched && matched.amount !== undefined && matched.amount !== null) {
       setFeesAmount(Number(matched.amount));
       setAutoFetchedFromStruct(true);
+    } else {
+      setAutoFetchedFromStruct(false);
     }
-  }, [className, feeType, feeStructures, mode, receiptScope]);
+  }, [className, feeType, feeStructures, mode]);
 
-  // Recalculate fine when payment date or due month changes in create mode (zero fine for General Counter Income or non-monthly one-time receipts unless applied)
+  // Recalculate fine when payment date or due month changes in create mode
   useEffect(() => {
     if (mode === "view" || mode === "edit") return;
-    if (receiptScope === "general" || feeType !== "Monthly Tuition Fee") {
+    if (feeType !== "Monthly Tuition Fee" || !studentId) {
       setFineAmount(0);
       return;
     }
     const { fine } = calculateFine(paymentDate, dueMonth, academicYear);
     setFineAmount(fine);
-  }, [paymentDate, dueMonth, academicYear, mode, receiptScope, feeType]);
+  }, [paymentDate, dueMonth, academicYear, mode, feeType, studentId]);
 
   // Sum of additional items
   const extraChargesTotal = useMemo(
@@ -441,9 +449,19 @@ export default function FeeCollectionModal({
 
   const handleStudentSelect = (selectedId: string) => {
     setStudentId(selectedId);
+    if (!selectedId) {
+      setStudentName("");
+      setAdmissionNo("");
+      setPreviousDueAmount(0);
+      setPreviousDueReason("");
+      setSelectedPrevReceiptIds([]);
+      return;
+    }
     const stu = allStudents.find((s) => s.student_id === selectedId);
     if (stu) {
-      setStudentName(stu.full_name || stu.student_name || "");
+      const fullName = stu.full_name || stu.student_name || "";
+      setStudentName(fullName);
+      setReceivedFrom(fullName);
       setAdmissionNo(stu.admission_no || "");
       if (stu.class_name && stu.class_name !== className) {
         setClassName(stu.class_name);
@@ -451,7 +469,6 @@ export default function FeeCollectionModal({
 
       const matches = feeHistory.filter(
         (f) =>
-          f.receipt_scope !== "general" &&
           ((stu.admission_no && f.admission_no === stu.admission_no) ||
             (selectedId && f.student_id === selectedId))
       );
@@ -527,36 +544,14 @@ export default function FeeCollectionModal({
     }
   };
 
-  const handleScopeChange = (nextScope: "student" | "general") => {
-    setReceiptScope(nextScope);
-    if (nextScope === "general") {
-      setIncomeCategory("Uniform and Educational Materials");
-      if (feeType === "Monthly Tuition Fee") {
-        setFeeType("Donation / Charity");
-        setFeesAmount(0);
-      }
-      setFineAmount(0);
-      setPreviousDueAmount(0);
-      setPreviousDueReason("");
-      setSelectedPrevReceiptIds([]);
-    } else {
-      setIncomeCategory("Fee Income");
-      setFeeType("Monthly Tuition Fee");
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (receiptScope === "student" && !studentName.trim()) {
-      setToast?.({ type: "error", message: "Please select or enter a student." });
-      return;
-    }
-    if (receiptScope === "general" && !receivedFrom.trim()) {
-      setToast?.({ type: "error", message: "Please enter Payer / Received From name." });
-      return;
-    }
-    if (receiptScope === "student" && !dueMonth) {
-      setToast?.({ type: "error", message: "Please select a due month." });
+    const finalStudentOrPayerName = (studentName || receivedFrom).trim();
+    if (!finalStudentOrPayerName) {
+      setToast?.({
+        type: "error",
+        message: "Please select a Student or enter a Received From / Payer Name.",
+      });
       return;
     }
     if (totalPayable <= 0) {
@@ -576,17 +571,19 @@ export default function FeeCollectionModal({
       ] ||
       "April";
 
+    const isStudentLinked = Boolean(studentId || studentName.trim());
+
     setIsSubmitting(true);
     try {
       const payload: Record<string, any> = {
         ...(initialData || {}),
-        receipt_scope: receiptScope,
+        receipt_scope: isStudentLinked ? "student" : receiptScope,
         income_category: incomeCategory,
-        received_from: receiptScope === "general" ? receivedFrom.trim() : studentName,
-        class_name: receiptScope === "general" ? incomeCategory : className,
-        student_id: receiptScope === "general" ? undefined : studentId || initialData?.student_id,
-        admission_no: receiptScope === "general" ? "INC-COUNTER" : admissionNo,
-        student_name: receiptScope === "general" ? receivedFrom.trim() : studentName,
+        received_from: (receivedFrom || finalStudentOrPayerName).trim(),
+        class_name: className || incomeCategory,
+        student_id: studentId || initialData?.student_id,
+        admission_no: admissionNo.trim() || (isStudentLinked ? "" : "INC-COUNTER"),
+        student_name: finalStudentOrPayerName,
         academic_year: academicYear,
         due_month: effectiveMonth,
         fee_type: feeType,
@@ -709,12 +706,10 @@ export default function FeeCollectionModal({
           }}
         >
           <StudentSelectionSection
-            receiptScope={receiptScope}
-            setReceiptScope={handleScopeChange}
             receivedFrom={receivedFrom}
             setReceivedFrom={setReceivedFrom}
             incomeCategory={incomeCategory}
-            setIncomeCategory={setIncomeCategory}
+            onIncomeCategoryChange={handleIncomeCategoryChange}
             className={className}
             allClasses={allClasses}
             allStudents={allStudents}
@@ -731,18 +726,16 @@ export default function FeeCollectionModal({
             mode={mode}
           />
 
-          {receiptScope === "student" && (
-            <DueMonthTrackerSection
-              dueMonth={dueMonth}
-              setDueMonth={setDueMonth}
-              studentFeeStatus={studentFeeStatus}
-              mode={mode}
-            />
-          )}
+          <DueMonthTrackerSection
+            dueMonth={dueMonth}
+            setDueMonth={setDueMonth}
+            studentFeeStatus={studentFeeStatus}
+            mode={mode}
+          />
 
           <FeeDetailsSection
             incomeCategory={incomeCategory}
-            setIncomeCategory={setIncomeCategory}
+            onIncomeCategoryChange={handleIncomeCategoryChange}
             feeType={feeType}
             onFeeTypeChange={handleFeeTypeChange}
             feesAmount={feesAmount}
@@ -753,7 +746,7 @@ export default function FeeCollectionModal({
             incomeHeads={incomeHeads}
             mode={mode}
           />
-          {autoFetchedFromStruct && mode !== "view" && (
+          {autoFetchedFromStruct && feesAmount > 0 && className && mode !== "view" && (
             <div style={{ fontSize: "11px", color: "#0369a1", marginTop: "-10px", paddingLeft: "4px" }}>
               Auto-filled ₹{feesAmount.toLocaleString("en-IN")} from Fee Structure for {className}.
             </div>
@@ -766,48 +759,42 @@ export default function FeeCollectionModal({
             mode={mode}
           />
 
-          {receiptScope === "student" && (
-            <PreviousDueSection
-              unsettledPreviousReceipts={studentFeeStatus.unsettledReceipts}
-              selectedPrevReceiptIds={selectedPrevReceiptIds}
-              onTogglePrevReceipt={handleTogglePrevReceipt}
-              previousDueAmount={previousDueAmount}
-              setPreviousDueAmount={setPreviousDueAmount}
-              previousDueReason={previousDueReason}
-              setPreviousDueReason={setPreviousDueReason}
-              onSyncAutoPreviousDues={handleSyncAutoPreviousDues}
-              carryForwardBalance={amountDue}
-              studentName={studentName}
-              dueMonthsCount={studentFeeStatus.dueMonths.length}
-              mode={mode}
-            />
-          )}
+          <PreviousDueSection
+            unsettledPreviousReceipts={studentFeeStatus.unsettledReceipts}
+            selectedPrevReceiptIds={selectedPrevReceiptIds}
+            onTogglePrevReceipt={handleTogglePrevReceipt}
+            previousDueAmount={previousDueAmount}
+            setPreviousDueAmount={setPreviousDueAmount}
+            previousDueReason={previousDueReason}
+            setPreviousDueReason={setPreviousDueReason}
+            onSyncAutoPreviousDues={handleSyncAutoPreviousDues}
+            carryForwardBalance={amountDue}
+            studentName={studentName || receivedFrom}
+            dueMonthsCount={studentFeeStatus.dueMonths.length}
+            mode={mode}
+          />
 
-          {receiptScope === "student" && (
-            <>
-              <LateFineSection
-                fineAmount={fineAmount}
-                setFineAmount={setFineAmount}
-                fineAnalysisReason={fineAnalysis.reason}
-                onResetAutoFine={() => setFineAmount(fineAnalysis.fine)}
-                mode={mode}
-              />
+          <LateFineSection
+            fineAmount={fineAmount}
+            setFineAmount={setFineAmount}
+            fineAnalysisReason={fineAnalysis.reason}
+            onResetAutoFine={() => setFineAmount(fineAnalysis.fine)}
+            mode={mode}
+          />
 
-              <FineWaiverSection
-                fineWaived={fineWaived}
-                setFineWaived={setFineWaived}
-                principalApproval={principalApproval}
-                setPrincipalApproval={setPrincipalApproval}
-                setWaiveApprovedByPrincipal={setWaiveApprovedByPrincipal}
-                fineWaiveReason={fineWaiveReason}
-                setFineWaiveReason={setFineWaiveReason}
-                approvedBy={approvedBy}
-                setApprovedBy={setApprovedBy}
-                isFineWaivedAndApproved={isFineWaivedAndApproved}
-                mode={mode}
-              />
-            </>
-          )}
+          <FineWaiverSection
+            fineWaived={fineWaived}
+            setFineWaived={setFineWaived}
+            principalApproval={principalApproval}
+            setPrincipalApproval={setPrincipalApproval}
+            setWaiveApprovedByPrincipal={setWaiveApprovedByPrincipal}
+            fineWaiveReason={fineWaiveReason}
+            setFineWaiveReason={setFineWaiveReason}
+            approvedBy={approvedBy}
+            setApprovedBy={setApprovedBy}
+            isFineWaivedAndApproved={isFineWaivedAndApproved}
+            mode={mode}
+          />
 
           <PaymentSummarySection
             feesAmount={feesAmount}
