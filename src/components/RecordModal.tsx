@@ -164,7 +164,7 @@ export default function RecordModal({
         initialData={row || values}
         onClose={close}
         onSave={async (data) => {
-          save(data);
+          await save(data);
         }}
       />
     );

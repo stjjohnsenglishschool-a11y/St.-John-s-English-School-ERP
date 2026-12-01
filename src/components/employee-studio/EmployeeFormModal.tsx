@@ -4,6 +4,7 @@ import { formatImageUrl, handleImageError } from '../../lib/imageUtils'
 import { getEmployeeProbationStatus } from '../../lib/leaveSalaryRules'
 import { ACADEMIC_YEAR_OPTIONS, CURRENT_ACADEMIC_YEAR } from '../../lib/academicYear'
 import { STAFF_GOOGLE_DRIVE_FOLDER_NAME } from '../../lib/googleDriveSheets'
+import { addDaysToIsoDate, packEmployeeDocumentField, parseEmployeeDocumentField } from '../../lib/employeeExitUtils'
 
 export type Employee = {
   emp_id?: string
@@ -36,6 +37,10 @@ export type Employee = {
   resignation_date?: string
   last_working_date?: string
   date_of_leaving?: string
+  notice_period_days?: number
+  notice_status?: string
+  exit_reason?: string
+  exit_remarks?: string
   shift_name?: string
   qualification?: string
   professional_qualification?: string
@@ -532,6 +537,7 @@ export default function EmployeeFormModal({
                     onChange={(e) => updateForm('employment_status', e.target.value)}
                   >
                     <option value="Active">Active</option>
+                    <option value="Notice Period">Notice Period</option>
                     <option value="Resigned">Resigned</option>
                     <option value="Inactive">Inactive</option>
                     <option value="Terminated">Terminated</option>
@@ -597,8 +603,9 @@ export default function EmployeeFormModal({
                 </label>
               </div>
 
-              {/* Resignation & Termination Details */}
-              {(formState.employment_status === 'Resigned' ||
+              {/* Resignation, Notice Period & Exit Details */}
+              {(formState.employment_status === 'Notice Period' ||
+                formState.employment_status === 'Resigned' ||
                 formState.employment_status === 'Terminated' ||
                 formState.employment_status === 'Inactive' ||
                 formState.employment_status === 'Retired' ||
@@ -615,7 +622,7 @@ export default function EmployeeFormModal({
                   }}
                 >
                   <div style={{ fontWeight: 700, fontSize: '13px', color: '#c2410c', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span>⚠️ Resignation & Last Working Details (Supabase Source of Truth)</span>
+                    <span>⚠️ Resignation, Notice Period &amp; Exit Details</span>
                   </div>
                   <div className="form-row-3">
                     <label>
@@ -625,11 +632,40 @@ export default function EmployeeFormModal({
                         disabled={modalMode === 'view'}
                         value={formState.resignation_date || ''}
                         onChange={(e) => {
-                          updateForm('resignation_date', e.target.value)
-                          if (!formState.last_working_date) updateForm('last_working_date', e.target.value)
-                          if (!formState.date_of_leaving) updateForm('date_of_leaving', e.target.value)
+                          const rDate = e.target.value
+                          updateForm('resignation_date', rDate)
+                          const days = Number(formState.notice_period_days || 30)
+                          const computedLwd = addDaysToIsoDate(rDate, days)
+                          if (computedLwd) {
+                            updateForm('last_working_date', computedLwd)
+                            updateForm('date_of_leaving', computedLwd)
+                          }
                         }}
                       />
+                    </label>
+                    <label>
+                      <span style={{ color: '#9a3412', fontWeight: 600 }}>Notice Period (Days)</span>
+                      <select
+                        disabled={modalMode === 'view'}
+                        value={Number(formState.notice_period_days || 30)}
+                        onChange={(e) => {
+                          const days = Number(e.target.value)
+                          updateForm('notice_period_days', days)
+                          if (formState.resignation_date) {
+                            const computedLwd = addDaysToIsoDate(formState.resignation_date, days)
+                            if (computedLwd) {
+                              updateForm('last_working_date', computedLwd)
+                              updateForm('date_of_leaving', computedLwd)
+                            }
+                          }
+                        }}
+                      >
+                        <option value={15}>15 Days</option>
+                        <option value={30}>30 Days (1 Month)</option>
+                        <option value={45}>45 Days</option>
+                        <option value={60}>60 Days (2 Months)</option>
+                        <option value={90}>90 Days (3 Months)</option>
+                      </select>
                     </label>
                     <label>
                       <span style={{ color: '#9a3412', fontWeight: 600 }}>Last Working Date</span>
@@ -643,6 +679,8 @@ export default function EmployeeFormModal({
                         }}
                       />
                     </label>
+                  </div>
+                  <div className="form-row-3">
                     <label>
                       <span style={{ color: '#9a3412', fontWeight: 600 }}>Official Relieving / Leaving Date</span>
                       <input
@@ -655,9 +693,33 @@ export default function EmployeeFormModal({
                         }}
                       />
                     </label>
+                    <label>
+                      <span style={{ color: '#9a3412', fontWeight: 600 }}>Notice Status</span>
+                      <select
+                        disabled={modalMode === 'view'}
+                        value={formState.notice_status || (formState.employment_status === 'Notice Period' ? 'Serving Notice' : 'Notice Served')}
+                        onChange={(e) => updateForm('notice_status', e.target.value)}
+                      >
+                        <option value="Serving Notice">Serving Notice</option>
+                        <option value="Notice Served">Notice Served</option>
+                        <option value="Buyout / Waived">Buyout / Waived</option>
+                        <option value="Immediate / Terminated">Immediate / Terminated</option>
+                        <option value="Retired">Retired</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span style={{ color: '#9a3412', fontWeight: 600 }}>Exit Reason</span>
+                      <input
+                        type="text"
+                        disabled={modalMode === 'view'}
+                        placeholder="e.g. Relocation, Higher Studies"
+                        value={formState.exit_reason || ''}
+                        onChange={(e) => updateForm('exit_reason', e.target.value)}
+                      />
+                    </label>
                   </div>
                   <div style={{ fontSize: '12px', color: '#7c2d12', lineHeight: '1.4' }}>
-                    <b>Payroll Rule:</b> Salary for the resignation month will be calculated pro-rata up to the <b>Last Working Date</b>. For subsequent months, this employee will be excluded from regular payroll unless Admin selects them for final settlement.
+                    <b>Payroll &amp; Notice Rule:</b> Staff on <b>Notice Period</b> remain active on attendance &amp; salary until Last Working Date. Salary for the relieving month is calculated pro-rata up to the Last Working Date. Use <b>HR &rarr; Exit &amp; Notice Period</b> to manage departmental clearance and issue the Relieving Letter.
                   </div>
                 </div>
               )}
@@ -895,16 +957,23 @@ export default function EmployeeFormModal({
           )}
 
           {/* TAB 8: DOCUMENTS */}
-          {activeTab === 'docs' && (
+          {activeTab === 'docs' && (() => {
+            const docUrl = parseEmployeeDocumentField(formState.document_url).docUrl
+            return (
             <div className="tab-pane">
               <label className="full">
                 <span>Document File URL</span>
                 <input
                   type="text"
                   disabled={modalMode === 'view'}
-                  value={formState.document_url || ''}
+                  value={docUrl}
                   placeholder="https://..."
-                  onChange={(e) => updateForm('document_url', e.target.value)}
+                  onChange={(e) =>
+                    updateForm(
+                      'document_url',
+                      packEmployeeDocumentField(formState.document_url, { docUrl: e.target.value })
+                    )
+                  }
                 />
               </label>
 
@@ -924,10 +993,10 @@ export default function EmployeeFormModal({
                 </div>
               )}
 
-              {formState.document_url && (
+              {docUrl && (
                 <div style={{ marginTop: '1rem' }}>
                   <a
-                    href={formState.document_url}
+                    href={docUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="contact-link"
@@ -937,7 +1006,8 @@ export default function EmployeeFormModal({
                 </div>
               )}
             </div>
-          )}
+            )
+          })()}
 
           {/* Footer */}
           <div className="modal-footer">

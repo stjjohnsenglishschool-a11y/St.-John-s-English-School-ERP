@@ -42,6 +42,8 @@ import LeaveApprovalModal from "./components/LeaveApprovalModal";
 import LetterPrintModal from "./components/LetterPrintModal";
 import StudentMasterStudio from "./components/StudentMasterStudio";
 import EmployeeMasterStudio from "./components/EmployeeMasterStudio";
+import EmployeeExitStudio from "./components/employee-studio/EmployeeExitStudio";
+import ReportsStudio from "./components/reports/ReportsStudio";
 import BooksVendorStudio from "./components/books-vendor/BooksVendorStudio";
 import CsvImportModal from "./components/CsvImportModal";
 import IncomeHeadUploadModal from "./components/IncomeHeadUploadModal";
@@ -312,7 +314,7 @@ function App() {
   };
 
   const refresh = useCallback(async (forceSeed = false) => {
-    if (!mod) {
+    if (!mod || ["books_vendor", "employee_exit", "reports_analytics"].includes(active)) {
       setRows([]);
       return;
     }
@@ -343,7 +345,7 @@ function App() {
     } finally {
       setLoading(false);
     }
-  }, [mod]);
+  }, [mod, active]);
 
   const handleGlobalSync = useCallback(async () => {
     setLoading(true);
@@ -398,7 +400,7 @@ function App() {
 
   // Realtime updates on active table via Firebase Firestore
   useEffect(() => {
-    if (!mod) return;
+    if (!mod || ["books_vendor", "employee_exit", "reports_analytics"].includes(active)) return;
     const unsub = subscribeToCollection(mod.table, (items) => {
       let rowsData = items || [];
       if (mod.table === "user_master" && rowsData) {
@@ -418,7 +420,7 @@ function App() {
     return () => {
       unsub();
     };
-  }, [mod]);
+  }, [mod, active]);
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -1017,6 +1019,10 @@ function App() {
             onUploadCsv={() => setCsvModalOpen(true)}
             initialType={active === "teacher_idcard" ? "employee" : active === "escort_card" ? "escort" : "student"}
           />
+        ) : active === "employee_exit" ? (
+          <EmployeeExitStudio setToast={setToast} />
+        ) : active === "reports_analytics" ? (
+          <ReportsStudio setToast={setToast} onNavigate={choose} />
         ) : active === "books_vendor" ? (
           <BooksVendorStudio setToast={setToast} currentUser={currentUser} />
         ) : (
@@ -1113,7 +1119,7 @@ function App() {
                     Upload / Preset Income Heads
                   </button>
                 )}
-                {mod.table === "income_master" && (
+                {(mod.table === "fees_collection" || mod.table === "income_master") && (
                   <button
                     onClick={() => setActive("income_head_master")}
                     title="Configure Income Heads & Categories in Master Setup"
@@ -1129,6 +1135,42 @@ function App() {
                   >
                     <Sparkles size={15} color="#3b82f6" />
                     Income Heads Master
+                  </button>
+                )}
+                {mod.table === "fees_collection" && (
+                  <button
+                    onClick={() => setActive("income_master")}
+                    title="View historical standalone Income records (read/audit)"
+                    style={{
+                      background: "#f8fafc",
+                      color: "#334155",
+                      border: "1px solid #cbd5e1",
+                      fontWeight: 600,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <BookOpen size={15} />
+                    Legacy Income
+                  </button>
+                )}
+                {mod.table === "income_master" && (
+                  <button
+                    onClick={() => setActive("fees_collection")}
+                    title="Switch to Unified Fee & Income Collection"
+                    style={{
+                      background: "#f0fdf4",
+                      color: "#15803d",
+                      border: "1px solid #bbf7d0",
+                      fontWeight: 700,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <BookOpen size={15} />
+                    Fee &amp; Income Collection
                   </button>
                 )}
                 {mod.fields.length > 0 &&

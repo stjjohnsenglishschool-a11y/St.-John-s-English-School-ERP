@@ -10,6 +10,7 @@ import {
   BookOpenCheck,
   Bell,
   Activity,
+  BarChart3,
 } from "lucide-react";
 
 export default function NavGroupIcon({ name }: { name: string }) {
@@ -25,6 +26,8 @@ export default function NavGroupIcon({ name }: { name: string }) {
       return <IndianRupee />;
     case "HR":
       return <UserRoundCheck />;
+    case "Reports":
+      return <BarChart3 />;
     case "Assets & Inventory":
       return <Cloud />;
     case "ID Cards":

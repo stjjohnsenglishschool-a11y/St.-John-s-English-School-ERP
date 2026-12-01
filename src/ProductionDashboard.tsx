@@ -222,7 +222,7 @@ export default function ProductionDashboard({
           .select('*', { count: 'exact', head: true })
           .eq('attendance_date', date)
           .eq('status', 'present'),
-        client.from('fees_collection').select('amount_due,amount_paid'),
+        client.from('fees_collection').select('amount_due,amount_paid,fee_type,remarks'),
         client.from('expense_master').select('amount'),
         client.from('income_master').select('amount'),
         client
@@ -257,6 +257,20 @@ export default function ProductionDashboard({
       const teacherCount = activeEmpList.filter((e) => String(e.employee_category || '').includes('Teach')).length
       const staffCount = activeEmpList.filter((e) => !String(e.employee_category || '').includes('Teach')).length
 
+      const feeRows = (fees.data || []) as Array<{ amount_due?: number; amount_paid?: number; fee_type?: string; remarks?: string }>
+      const isGeneralRow = (r: { remarks?: string }) => {
+        const raw = String(r.remarks || '')
+        return raw.includes('"receipt_scope":"general"') || raw.includes('"receipt_scope": "general"')
+      }
+      const studentFeeRows = feeRows.filter((r) => !isGeneralRow(r))
+      const generalFeeIncome = feeRows
+        .filter((r) => isGeneralRow(r))
+        .reduce((sum, row) => sum + Number(row.amount_paid || 0), 0)
+      const legacyIncome = (income.data || []).reduce(
+        (sum, row) => sum + Number(row.amount || 0),
+        0
+      )
+
       setStats({
         students: students.count ?? 0,
         employees: activeEmpList.length,
@@ -265,11 +279,11 @@ export default function ProductionDashboard({
         classes: classes.count ?? 0,
         departments: departments.count ?? 0,
         present: attendance.count ?? 0,
-        feesPaid: (fees.data || []).reduce(
+        feesPaid: studentFeeRows.reduce(
           (sum, row) => sum + Number(row.amount_paid || 0),
           0
         ),
-        feesDue: (fees.data || []).reduce(
+        feesDue: studentFeeRows.reduce(
           (sum, row) => sum + Number(row.amount_due || 0),
           0
         ),
@@ -277,10 +291,7 @@ export default function ProductionDashboard({
           (sum, row) => sum + Number(row.amount || 0),
           0
         ),
-        income: (income.data || []).reduce(
-          (sum, row) => sum + Number(row.amount || 0),
-          0
-        ),
+        income: legacyIncome + generalFeeIncome,
         pendingLeaves: leaves.count ?? 0,
         assignments: assignments.count ?? 0,
         notices: notices.count ?? 0,
@@ -419,9 +430,9 @@ export default function ProductionDashboard({
         {
           label: 'Other Income',
           value: money(stats.income),
-          note: 'Non-fee revenues',
+          note: 'Counter & non-fee income',
           Icon: DollarSign,
-          target: 'income_master',
+          target: 'fees_collection',
           tone: 'blue',
         },
         {
@@ -602,13 +613,19 @@ export default function ProductionDashboard({
                   Collect Fees
                 </button>
               )}
-              {isAllowed('income_master') && (
+              {isAllowed('fees_collection') && (
                 <button
                   className="primary"
-                  onClick={() => choose('income_master')}
+                  onClick={() => choose('fees_collection')}
                 >
                   <Plus />
                   Record Income
+                </button>
+              )}
+              {isAllowed('reports_analytics') && (
+                <button onClick={() => choose('reports_analytics')}>
+                  <FileText />
+                  Reports
                 </button>
               )}
             </>
@@ -633,6 +650,12 @@ export default function ProductionDashboard({
           ) : (
             // Admin & Principal
             <>
+              {isAllowed('reports_analytics') && (
+                <button onClick={() => choose('reports_analytics')}>
+                  <FileText />
+                  Reports
+                </button>
+              )}
               <button onClick={() => choose('fees_collection')}>
                 <IndianRupee />
                 Collect fees

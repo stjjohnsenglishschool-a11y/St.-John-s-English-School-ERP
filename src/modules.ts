@@ -82,14 +82,15 @@ export const ALL_SUBMENU_MODULES = [
   { key: 'user_master', label: 'User Master', group: 'Master Setup' },
   { key: 'student_attendance', label: 'Student Attendance', group: 'Attendance' },
   { key: 'employee_attendance', label: 'Employee Attendance', group: 'Attendance' },
-  { key: 'fees_collection', label: 'Fee Collection', group: 'Finance' },
+  { key: 'fees_collection', label: 'Fee & Income Collection', group: 'Finance' },
   { key: 'expense_master', label: 'Expenses', group: 'Finance' },
-  { key: 'income_master', label: 'Income', group: 'Finance' },
+  { key: 'income_master', label: 'Income (Legacy)', group: 'Finance' },
   { key: 'salary_slip', label: 'Salary / Payroll', group: 'Finance' },
   { key: 'books_vendor', label: 'Books Vendor', group: 'Finance' },
   { key: 'leave_application', label: 'Leave Application', group: 'HR' },
   { key: 'leave_balance', label: 'Leave Balance', group: 'HR' },
   { key: 'leave_ledger', label: 'Leave Ledger', group: 'HR' },
+  { key: 'employee_exit', label: 'Exit & Notice Period', group: 'HR' },
   { key: 'warning_letter', label: 'Warning Letters', group: 'HR' },
   { key: 'offer_letter', label: 'Offer Letters', group: 'HR' },
   { key: 'employee_document', label: 'Employee Documents', group: 'HR' },
@@ -100,6 +101,7 @@ export const ALL_SUBMENU_MODULES = [
   { key: 'escort_card', label: 'Escort Card', group: 'ID Cards' },
   { key: 'assignments_master', label: 'Assignments', group: 'Academics' },
   { key: 'notice_automation', label: 'Notice Automation', group: 'Communication' },
+  { key: 'reports_analytics', label: 'Reports & Analytics', group: 'Reports' },
   { key: 'userlog_master', label: 'User Activity Logs', group: 'Administration' },
 ]
 
@@ -340,7 +342,7 @@ export const modules: Record<string, Module> = {
       f('department', 'Department'),
       f('designation', 'Designation'),
       f('employment_type', 'Employment type', 'select', false, ['Permanent', 'Contract', 'Part-time', 'Temporary']),
-      f('employment_status', 'Employment status', 'select', false, ['Active', 'Resigned', 'Inactive', 'Terminated', 'On Leave', 'Suspended', 'Retired']),
+      f('employment_status', 'Employment status', 'select', false, ['Active', 'Notice Period', 'Resigned', 'Inactive', 'Terminated', 'On Leave', 'Suspended', 'Retired']),
       f('academic_year', 'Academic year', 'select', false, ACADEMIC_YEAR_OPTIONS),
       f('reporting_to', 'Reporting to'),
       f('reporting_designation', 'Reporting designation'),
@@ -502,16 +504,38 @@ export const modules: Record<string, Module> = {
         'February',
         'March',
       ]),
-      f('fee_type', 'Fee type', 'select', true, [
+      f('income_category', 'Income category', 'select', false, [
+        'Fee Income',
+        'Uniform and Educational Materials',
+        'Extra-Curricular Income',
+        'Grants & Donations',
+        'Event & Sponsorship',
+        'Miscellaneous Revenue',
+      ]),
+      f('fee_type', 'Fee / Income Head', 'select', true, [
         'Monthly Tuition Fee',
+        'Previous Due / Carry Forward',
+        'Annual Fees',
+        'Sports Fees',
+        'Saraswati Puja Fees',
+        'Transfer Certificate Fee',
+        'Migration Certificate Fee',
         'Admission Fee',
-        'Annual / Session Fee',
+        'Re-admission Fee',
         'Examination Fee',
-        'Computer / Smart Class Fee',
+        'Computer Fee',
+        'Smart Class Fee',
         'Transport Fee',
-        'Activity / Sports Fee',
+        'Activity Fee',
         'Development Fee',
-        'Miscellaneous',
+        'School Uniform Sales',
+        'Books Sales',
+        'Notebooks Sales',
+        'Stationery Sales',
+        'Coaching Class Fee',
+        'Donation / Charity',
+        'Bank Interest',
+        'Other / Miscellaneous',
       ]),
       f('fees_amount', 'Fee amount (₹)', 'number', true),
       f('fine_amount', 'Fine amount (₹)', 'number'),
@@ -528,7 +552,7 @@ export const modules: Record<string, Module> = {
       f('status', 'Status', 'select', false, ['pending', 'partial', 'paid', 'cancelled']),
       f('remarks', 'Remarks / Notes', 'textarea'),
     ],
-    columns: ['receipt_number', 'student_name', 'class_name', 'due_month', 'fee_type', 'fees_amount', 'fine_amount', 'amount_due', 'amount_paid', 'status'],
+    columns: ['receipt_number', 'student_name', 'class_name', 'income_category', 'due_month', 'fee_type', 'fees_amount', 'fine_amount', 'amount_due', 'amount_paid', 'status'],
   },
   'expense_master': {
     title: 'expense_master',
@@ -938,6 +962,24 @@ export const modules: Record<string, Module> = {
     ],
     columns: ['title', 'send_via', 'scheduled_at', 'status', 'created_by'],
   },
+  'employee_exit': {
+    title: 'employee_exit',
+    group: 'HR',
+    table: 'employee_master',
+    primaryKey: 'emp_id',
+    description: 'Employee resignation, notice period tracking, departmental clearance & relieving letters',
+    fields: [],
+    columns: ['emp_code', 'first_name', 'last_name', 'department', 'employment_status', 'date_of_leaving'],
+  },
+  'reports_analytics': {
+    title: 'reports_analytics',
+    group: 'Reports',
+    table: 'fees_collection',
+    primaryKey: 'fee_id',
+    description: 'Comprehensive school financial, collection expectancy, attendance, HR, inventory & books vendor reports with CSV & PDF export',
+    fields: [],
+    columns: [],
+  },
   'userlog_master': {
     title: 'userlog_master',
     group: 'Administration',
@@ -983,13 +1025,19 @@ export const navGroups: NavGroup[] = [
   group('Finance', [
     {
       label: 'Financial Operations',
-      items: ['fees_collection', 'expense_master', 'income_master', 'salary_slip', 'books_vendor'],
+      items: ['fees_collection', 'expense_master', 'salary_slip', 'books_vendor'],
     },
   ]),
   group('HR', [
     {
       label: 'Human Resources',
-      items: ['leave_application', 'leave_balance', 'leave_ledger', 'warning_letter', 'offer_letter', 'employee_document'],
+      items: ['leave_application', 'leave_balance', 'leave_ledger', 'employee_exit', 'warning_letter', 'offer_letter', 'employee_document'],
+    },
+  ]),
+  group('Reports', [
+    {
+      label: 'Analytics & Statements',
+      items: ['reports_analytics'],
     },
   ]),
   group('Assets & Inventory', [
@@ -1037,14 +1085,15 @@ export const label = (key: string) => {
   if (key === 'user_master') return 'User Master'
   if (key === 'student_attendance') return 'Student Attendance'
   if (key === 'employee_attendance') return 'Employee Attendance'
-  if (key === 'fees_collection') return 'Fee Collection'
+  if (key === 'fees_collection') return 'Fee & Income Collection'
   if (key === 'expense_master') return 'Expenses'
-  if (key === 'income_master') return 'Income'
+  if (key === 'income_master') return 'Income (Legacy)'
   if (key === 'salary_slip') return 'Salary / Payroll'
   if (key === 'books_vendor') return 'Books Vendor'
   if (key === 'leave_application') return 'Leave Application'
   if (key === 'leave_balance') return 'Leave Balance'
   if (key === 'leave_ledger') return 'Leave Ledger'
+  if (key === 'employee_exit') return 'Exit & Notice Period'
   if (key === 'warning_letter') return 'Warning Letters'
   if (key === 'offer_letter') return 'Offer Letters'
   if (key === 'employee_document') return 'Employee Documents'
@@ -1055,6 +1104,7 @@ export const label = (key: string) => {
   if (key === 'escort_card') return 'Escort Card'
   if (key === 'assignments_master') return 'Assignments'
   if (key === 'notice_automation') return 'Notice Automation'
+  if (key === 'reports_analytics') return 'Reports & Analytics'
   if (key === 'userlog_master') return 'User Activity Logs'
   if (key === 'user_id' || key === 'emp_id') return 'Employee ID'
 

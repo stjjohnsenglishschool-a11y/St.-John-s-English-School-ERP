@@ -11,15 +11,145 @@ export default function FeeReceiptModal({ receipt, onClose }: FeeReceiptProps) {
     window.print();
   };
 
+  let parsedMeta: Record<string, unknown> = {};
+  const rawRemarks = typeof receipt.remarks === "string" ? receipt.remarks.trim() : "";
+  if (rawRemarks.startsWith("{")) {
+    try {
+      parsedMeta = JSON.parse(rawRemarks);
+    } catch {
+      parsedMeta = {};
+    }
+  }
+
+  const cleanNotes =
+    typeof receipt.notes === "string"
+      ? receipt.notes
+      : typeof parsedMeta.notes === "string"
+      ? parsedMeta.notes
+      : rawRemarks.startsWith("{")
+      ? ""
+      : rawRemarks;
+
+  const extraItemsRaw = Array.isArray(receipt.extra_items)
+    ? receipt.extra_items
+    : Array.isArray(parsedMeta.extra_items)
+    ? parsedMeta.extra_items
+    : [];
+
+  const extraItems = extraItemsRaw.map((item: any, idx: number) => ({
+    id: String(item?.id || `extra_${idx}`),
+    name: String(item?.name || "Additional Fee / Copy"),
+    category: String(item?.category || "Other"),
+    qty: Math.max(1, Number(item?.qty || 1)),
+    rate: Math.max(0, Number(item?.rate || 0)),
+    amount: Math.max(0, Number(item?.amount ?? Number(item?.qty || 1) * Number(item?.rate || 0))),
+  }));
+
+  const extraChargesTotal = Number(
+    receipt.extra_charges_total ??
+      parsedMeta.extra_charges_total ??
+      extraItems.reduce((sum, it) => sum + it.amount, 0)
+  );
+  const previousDueAmount = Number(
+    receipt.previous_due_amount ?? parsedMeta.previous_due_amount ?? 0
+  );
+  const previousDueReason = String(
+    receipt.previous_due_reason ?? parsedMeta.previous_due_reason ?? ""
+  );
+
   const amountPaid = Number(receipt.amount_paid || 0);
-  const feesAmount = Number(receipt.fees_amount ?? receipt.amount_due ?? 0);
-  const fineAmount = Number(receipt.fine_amount ?? 0);
-  const isFineWaived = Boolean(receipt.fine_waived && receipt.waive_approved_by_principal);
+  const feesAmount = Number(
+    receipt.fees_amount ?? parsedMeta.fees_amount ?? receipt.amount_due ?? 0
+  );
+  const fineAmount = Number(receipt.fine_amount ?? parsedMeta.fine_amount ?? 0);
+  const isFineWaived = Boolean(
+    (receipt.fine_waived ?? parsedMeta.fine_waived) &&
+      (receipt.waive_approved_by_principal ?? parsedMeta.waive_approved_by_principal)
+  );
   const effectiveFine = isFineWaived ? 0 : fineAmount;
-  const totalBilled = feesAmount + effectiveFine;
-  const amountDue = Number(receipt.amount_due ?? Math.max(0, totalBilled - amountPaid));
+  const totalBilled =
+    feesAmount + extraChargesTotal + previousDueAmount + effectiveFine;
+  const amountDue = Number(
+    receipt.amount_due ??
+      receipt.carry_forward_amount ??
+      parsedMeta.carry_forward_amount ??
+      Math.max(0, totalBilled - amountPaid)
+  );
   const balance = Math.max(0, amountDue);
-  const dueMonth = String(receipt.due_month || "");
+  const dueMonth = String(receipt.due_month || parsedMeta.due_month || "");
+
+  interface ReceiptLineItem {
+    key: string;
+    title: string;
+    subtitle?: string;
+    dueDisplay: string;
+    dueValue: number;
+    isWaived?: boolean;
+    paidValue: number;
+  }
+
+  const rawRows: Omit<ReceiptLineItem, "paidValue">[] = [];
+
+  if (
+    feesAmount > 0 ||
+    (extraItems.length === 0 && previousDueAmount <= 0 && fineAmount <= 0)
+  ) {
+    const subParts: string[] = [];
+    if (dueMonth) subParts.push(`Billing Month: ${dueMonth}`);
+    if (cleanNotes) subParts.push(cleanNotes);
+    rawRows.push({
+      key: "primary-fee",
+      title: String(receipt.fee_type || "Tuition Fee"),
+      subtitle: subParts.join(" · "),
+      dueDisplay: `₹${feesAmount.toLocaleString("en-IN")}`,
+      dueValue: feesAmount,
+    });
+  }
+
+  extraItems.forEach((item) => {
+    rawRows.push({
+      key: item.id,
+      title: item.name,
+      subtitle: `${item.category} · Qty ${item.qty} × ₹${item.rate.toLocaleString("en-IN")}`,
+      dueDisplay: `₹${item.amount.toLocaleString("en-IN")}`,
+      dueValue: item.amount,
+    });
+  });
+
+  if (previousDueAmount > 0) {
+    rawRows.push({
+      key: "previous-due",
+      title: "Previous Due / Carry-Forward Arrears",
+      subtitle:
+        previousDueReason || "Brought forward from earlier unpaid balance",
+      dueDisplay: `₹${previousDueAmount.toLocaleString("en-IN")}`,
+      dueValue: previousDueAmount,
+    });
+  }
+
+  if (fineAmount > 0 || isFineWaived) {
+    rawRows.push({
+      key: "late-fine",
+      title: "Late Fine / Delay Surcharge",
+      subtitle: isFineWaived
+        ? `✓ 100% Concession Waived by Principal (${String(
+            receipt.fine_waive_reason || parsedMeta.fine_waive_reason || "Approved"
+          )})`
+        : `Assessed for payment after 10th of ${dueMonth || "month"}`,
+      dueDisplay: isFineWaived
+        ? "₹0 (Waived)"
+        : `₹${fineAmount.toLocaleString("en-IN")}`,
+      dueValue: effectiveFine,
+      isWaived: isFineWaived,
+    });
+  }
+
+  let remainingPaid = amountPaid;
+  const lineItems: ReceiptLineItem[] = rawRows.map((row) => {
+    const paidForRow = Math.min(row.dueValue, Math.max(0, remainingPaid));
+    remainingPaid = Math.max(0, remainingPaid - paidForRow);
+    return { ...row, paidValue: paidForRow };
+  });
 
   return (
     <div
@@ -198,7 +328,7 @@ export default function FeeReceiptModal({ receipt, onClose }: FeeReceiptProps) {
             </div>
           </div>
 
-          {/* Student Info Box */}
+          {/* Student / Payer Info Box */}
           <div
             style={{
               display: "grid",
@@ -213,17 +343,33 @@ export default function FeeReceiptModal({ receipt, onClose }: FeeReceiptProps) {
             }}
           >
             <div>
-              <span style={{ color: "#64748b" }}>Student Name:</span>{" "}
+              <span style={{ color: "#64748b" }}>
+                {receipt.receipt_scope === "general" || receipt.admission_no === "INC-COUNTER"
+                  ? "Received From:"
+                  : "Student Name:"}
+              </span>{" "}
               <b style={{ color: "#0f3661" }}>
-                {String(receipt.student_name || "—")}
+                {String(receipt.received_from || receipt.student_name || "—")}
               </b>
             </div>
             <div>
-              <span style={{ color: "#64748b" }}>Admission No:</span>{" "}
-              <b>{String(receipt.admission_no || "—")}</b>
+              <span style={{ color: "#64748b" }}>
+                {receipt.receipt_scope === "general" || receipt.admission_no === "INC-COUNTER"
+                  ? "Income Category:"
+                  : "Admission No:"}
+              </span>{" "}
+              <b>
+                {receipt.receipt_scope === "general" || receipt.admission_no === "INC-COUNTER"
+                  ? String(receipt.income_category || parsedMeta.income_category || "Other Income")
+                  : String(receipt.admission_no || "—")}
+              </b>
             </div>
             <div>
-              <span style={{ color: "#64748b" }}>Class & Section:</span>{" "}
+              <span style={{ color: "#64748b" }}>
+                {receipt.receipt_scope === "general" || receipt.admission_no === "INC-COUNTER"
+                  ? "Category / Dept:"
+                  : "Class & Section:"}
+              </span>{" "}
               <b>{String(receipt.class_name || "—")}</b>
             </div>
             <div>
@@ -270,76 +416,53 @@ export default function FeeReceiptModal({ receipt, onClose }: FeeReceiptProps) {
               </tr>
             </thead>
             <tbody>
-              <tr style={{ borderBottom: "1px solid #e2e8f0" }}>
-                <td style={{ padding: "12px 14px" }}>1</td>
-                <td style={{ padding: "12px 14px" }}>
-                  <b>{String(receipt.fee_type || "Tuition Fee")}</b>
-                  {dueMonth ? (
-                    <div style={{ fontSize: "11px", color: "#1e40af", fontWeight: 600 }}>
-                      Billing Month: {dueMonth}
-                    </div>
-                  ) : null}
-                  {receipt.remarks ? (
-                    <div style={{ fontSize: "11px", color: "#64748b" }}>
-                      {String(receipt.remarks)}
-                    </div>
-                  ) : null}
-                </td>
-                <td style={{ padding: "12px 14px", textAlign: "right" }}>
-                  ₹{feesAmount.toLocaleString("en-IN")}
-                </td>
-                <td
-                  style={{
-                    padding: "12px 14px",
-                    textAlign: "right",
-                    fontWeight: 700,
-                    color: "#059669",
-                  }}
-                >
-                  ₹{Math.min(feesAmount, amountPaid).toLocaleString("en-IN")}
-                </td>
-              </tr>
-              {fineAmount > 0 && (
-                <tr style={{ borderBottom: "1px solid #e2e8f0" }}>
-                  <td style={{ padding: "12px 14px" }}>2</td>
-                  <td style={{ padding: "12px 14px" }}>
-                    <b>Late Fine / Delay Surcharge</b>
-                    {isFineWaived ? (
-                      <div style={{ fontSize: "11px", color: "#15803d", fontWeight: 600 }}>
-                        ✓ 100% Concession Waived by Principal ({receipt.fine_waive_reason || "Approved"})
+              {lineItems.map((item, idx) => (
+                <tr key={item.key} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                  <td style={{ padding: "10px 14px" }}>{idx + 1}</td>
+                  <td style={{ padding: "10px 14px" }}>
+                    <b>{item.title}</b>
+                    {item.subtitle ? (
+                      <div
+                        style={{
+                          fontSize: "11px",
+                          color: item.isWaived
+                            ? "#15803d"
+                            : item.key === "previous-due"
+                            ? "#9a3412"
+                            : item.key === "late-fine"
+                            ? "#b45309"
+                            : "#475569",
+                          fontWeight: item.isWaived ? 600 : 500,
+                        }}
+                      >
+                        {item.subtitle}
                       </div>
-                    ) : (
-                      <div style={{ fontSize: "11px", color: "#b45309" }}>
-                        Assessed for payment after 10th of {dueMonth || "month"}
-                      </div>
-                    )}
+                    ) : null}
                   </td>
-                  <td style={{ padding: "12px 14px", textAlign: "right" }}>
-                    {isFineWaived ? (
-                      <span style={{ color: "#15803d" }}>₹0 (Waived)</span>
+                  <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                    {item.isWaived ? (
+                      <span style={{ color: "#15803d" }}>{item.dueDisplay}</span>
                     ) : (
-                      `₹${fineAmount.toLocaleString("en-IN")}`
+                      item.dueDisplay
                     )}
                   </td>
                   <td
                     style={{
-                      padding: "12px 14px",
+                      padding: "10px 14px",
                       textAlign: "right",
                       fontWeight: 700,
-                      color: isFineWaived ? "#15803d" : "#059669",
+                      color: item.isWaived ? "#15803d" : "#059669",
                     }}
                   >
-                    {isFineWaived
-                      ? "₹0"
-                      : `₹${Math.max(0, amountPaid - feesAmount).toLocaleString("en-IN")}`}
+                    ₹{item.paidValue.toLocaleString("en-IN")}
                   </td>
                 </tr>
-              )}
+              ))}
             </tbody>
             <tfoot>
               <tr style={{ background: "#f8fafc", fontWeight: 700 }}>
                 <td colSpan={2} style={{ padding: "10px 14px", textAlign: "right" }}>
-                  Total Billable Amount (Fee + Fine):
+                  Total Billable Amount:
                 </td>
                 <td style={{ padding: "10px 14px", textAlign: "right" }}>
                   ₹{totalBilled.toLocaleString("en-IN")}
@@ -372,10 +495,20 @@ export default function FeeReceiptModal({ receipt, onClose }: FeeReceiptProps) {
                     colSpan={3}
                     style={{ padding: "8px 14px", textAlign: "right" }}
                   >
-                    Remaining Balance Due (Amount Due):
+                    Carry-Forward Balance Due (Next Bill):
                   </td>
                   <td style={{ padding: "8px 14px", textAlign: "right" }}>
                     ₹{balance.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              )}
+              {cleanNotes && feesAmount <= 0 && (
+                <tr>
+                  <td
+                    colSpan={4}
+                    style={{ padding: "8px 14px", fontSize: "11px", color: "#475569" }}
+                  >
+                    <b>Notes:</b> {cleanNotes}
                   </td>
                 </tr>
               )}

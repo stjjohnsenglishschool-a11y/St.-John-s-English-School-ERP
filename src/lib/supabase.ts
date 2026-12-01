@@ -199,14 +199,24 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
   const clean: Record<string, any> = {}
   const knownCols = tableName && TABLE_KNOWN_COLUMNS[tableName] ? new Set(TABLE_KNOWN_COLUMNS[tableName]) : null
 
-  // Special preservation for student_master parent photos into document_url
-  if (tableName === 'student_master' && (record.father_photo_url || record.mother_photo_url)) {
+  // Special preservation for student_master parent photos, TC & promotion metadata into document_url
+  if (
+    tableName === 'student_master' &&
+    (record.father_photo_url ||
+      record.mother_photo_url ||
+      record.tc_number ||
+      record.tc_issue_date ||
+      record.promotion_history ||
+      (typeof record.document_url === 'string' && record.document_url.trim().startsWith('{')))
+  ) {
     let docParsed: Record<string, any> = {}
     const existingDoc = record.document_url
     if (existingDoc && typeof existingDoc === 'string' && existingDoc.trim().startsWith('{')) {
       try {
         docParsed = JSON.parse(existingDoc)
       } catch {}
+    } else if (existingDoc && typeof existingDoc === 'string' && existingDoc.trim()) {
+      docParsed.file_url = existingDoc.trim()
     }
     if (record.father_photo_url) docParsed.father_photo_url = record.father_photo_url
     if (record.mother_photo_url) docParsed.mother_photo_url = record.mother_photo_url
@@ -214,10 +224,55 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
     if (record.father_mobile) docParsed.father_mobile = record.father_mobile
     if (record.mother_name) docParsed.mother_name = record.mother_name
     if (record.mother_mobile) docParsed.mother_mobile = record.mother_mobile
+    if (record.tc_number !== undefined) docParsed.tc_number = record.tc_number
+    if (record.tc_issue_date !== undefined) docParsed.tc_issue_date = record.tc_issue_date
+    if (record.tc_leaving_reason !== undefined) docParsed.tc_leaving_reason = record.tc_leaving_reason
+    if (record.tc_conduct !== undefined) docParsed.tc_conduct = record.tc_conduct
+    if (record.tc_fee_receipt_no !== undefined) docParsed.tc_fee_receipt_no = record.tc_fee_receipt_no
+    if (record.tc_fee_amount !== undefined) docParsed.tc_fee_amount = record.tc_fee_amount
+    if (record.tc_remarks !== undefined) docParsed.tc_remarks = record.tc_remarks
+    if (record.promotion_history !== undefined) docParsed.promotion_history = record.promotion_history
     clean.document_url = JSON.stringify(docParsed)
   }
 
-  // Special preservation for fees_collection metadata (due_month, fine, concession, etc.) packed into remarks
+  // Special preservation for employee_master exit & notice period metadata into document_url
+  if (
+    tableName === 'employee_master' &&
+    (record.resignation_date !== undefined ||
+      record.last_working_date !== undefined ||
+      record.notice_period_days !== undefined ||
+      record.notice_status !== undefined ||
+      record.exit_reason !== undefined ||
+      record.exit_remarks !== undefined ||
+      record.relieving_letter_no !== undefined ||
+      record.relieving_issued_date !== undefined ||
+      record.clearance !== undefined)
+  ) {
+    let empDoc: Record<string, any> = {}
+    const existingEmpDoc = record.document_url
+    if (existingEmpDoc && typeof existingEmpDoc === 'string' && existingEmpDoc.trim().startsWith('{')) {
+      try {
+        empDoc = JSON.parse(existingEmpDoc)
+      } catch {}
+    } else if (existingEmpDoc && typeof existingEmpDoc === 'string' && existingEmpDoc.trim()) {
+      empDoc.doc_link = existingEmpDoc.trim()
+    }
+    const prevMeta = empDoc.exit_meta && typeof empDoc.exit_meta === 'object' ? empDoc.exit_meta : {}
+    const nextMeta: Record<string, any> = { ...prevMeta }
+    if (record.resignation_date !== undefined) nextMeta.resignation_date = record.resignation_date
+    if (record.last_working_date !== undefined) nextMeta.last_working_date = record.last_working_date
+    if (record.notice_period_days !== undefined) nextMeta.notice_period_days = record.notice_period_days
+    if (record.notice_status !== undefined) nextMeta.notice_status = record.notice_status
+    if (record.exit_reason !== undefined) nextMeta.exit_reason = record.exit_reason
+    if (record.exit_remarks !== undefined) nextMeta.exit_remarks = record.exit_remarks
+    if (record.relieving_letter_no !== undefined) nextMeta.relieving_letter_no = record.relieving_letter_no
+    if (record.relieving_issued_date !== undefined) nextMeta.relieving_issued_date = record.relieving_issued_date
+    if (record.clearance !== undefined) nextMeta.clearance = record.clearance
+    empDoc.exit_meta = nextMeta
+    clean.document_url = JSON.stringify(empDoc)
+  }
+
+  // Special preservation for fees_collection metadata (due_month, fine, previous_due, extra_items, carry_forward, income_category, etc.) packed into remarks
   if (tableName === 'fees_collection') {
     let feeMeta: Record<string, any> = {}
     const existingRemarks = record.remarks
@@ -228,6 +283,10 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
     } else if (existingRemarks && typeof existingRemarks === 'string') {
       feeMeta.notes = existingRemarks
     }
+    if (record.notes !== undefined) feeMeta.notes = record.notes
+    if (record.receipt_scope !== undefined) feeMeta.receipt_scope = record.receipt_scope
+    if (record.income_category !== undefined) feeMeta.income_category = record.income_category
+    if (record.received_from !== undefined) feeMeta.received_from = record.received_from
     if (record.due_month !== undefined) feeMeta.due_month = record.due_month
     if (record.fees_amount !== undefined) feeMeta.fees_amount = record.fees_amount
     if (record.fine_amount !== undefined) feeMeta.fine_amount = record.fine_amount
@@ -238,6 +297,13 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
     if (record.approved_by !== undefined) feeMeta.approved_by = record.approved_by
     if (record.section !== undefined) feeMeta.section = record.section
     if (record.roll_no !== undefined) feeMeta.roll_no = record.roll_no
+    if (record.previous_due_amount !== undefined) feeMeta.previous_due_amount = record.previous_due_amount
+    if (record.previous_due_reason !== undefined) feeMeta.previous_due_reason = record.previous_due_reason
+    if (record.settled_receipt_ids !== undefined) feeMeta.settled_receipt_ids = record.settled_receipt_ids
+    if (record.extra_items !== undefined) feeMeta.extra_items = record.extra_items
+    if (record.extra_charges_total !== undefined) feeMeta.extra_charges_total = record.extra_charges_total
+    if (record.carry_forward_amount !== undefined) feeMeta.carry_forward_amount = record.carry_forward_amount
+    if (record.total_payable !== undefined) feeMeta.total_payable = record.total_payable
     if (Object.keys(feeMeta).length > 0) {
       clean.remarks = JSON.stringify(feeMeta)
     }
@@ -307,6 +373,10 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
     }
     // Do not overwrite document_url if already packed with parent photos
     if (key === 'document_url' && clean.document_url) {
+      continue
+    }
+    // Do not overwrite remarks if already packed with fees_collection metadata JSON
+    if (key === 'remarks' && clean.remarks) {
       continue
     }
     clean[key] = record[key]
@@ -636,7 +706,7 @@ export async function saveSupabaseRecord(
           }
         }
       }
-    } else if (record.emp_code) {
+    } else if (tableName === 'employee_master' && record.emp_code) {
       const updateRes = await resilientUpdate(tableName, record, 'emp_code', record.emp_code)
       if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
         resData = updateRes.data[0]
@@ -645,8 +715,17 @@ export async function saveSupabaseRecord(
         if (upsertRes.error) resError = upsertRes.error.message
         else resData = upsertRes.data?.[0]
       }
-    } else if (record.admission_no) {
+    } else if (tableName === 'student_master' && record.admission_no) {
       const updateRes = await resilientUpdate(tableName, record, 'admission_no', record.admission_no)
+      if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
+        resData = updateRes.data[0]
+      } else {
+        const upsertRes = await resilientUpsert(tableName, [record])
+        if (upsertRes.error) resError = upsertRes.error.message
+        else resData = upsertRes.data?.[0]
+      }
+    } else if (tableName === 'fees_collection' && record.fee_id && isUUID(record.fee_id)) {
+      const updateRes = await resilientUpdate(tableName, record, 'fee_id', record.fee_id)
       if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
         resData = updateRes.data[0]
       } else {
@@ -903,6 +982,32 @@ export async function fetchCollectionData<T = any>(collectionName: string): Prom
           if (!row.father_mobile && doc.father_mobile) row.father_mobile = doc.father_mobile
           if (!row.mother_name && doc.mother_name) row.mother_name = doc.mother_name
           if (!row.mother_mobile && doc.mother_mobile) row.mother_mobile = doc.mother_mobile
+          if (doc.tc_number !== undefined && !row.tc_number) row.tc_number = doc.tc_number
+          if (doc.tc_issue_date !== undefined && !row.tc_issue_date) row.tc_issue_date = doc.tc_issue_date
+          if (doc.tc_leaving_reason !== undefined && !row.tc_leaving_reason) row.tc_leaving_reason = doc.tc_leaving_reason
+          if (doc.tc_conduct !== undefined && !row.tc_conduct) row.tc_conduct = doc.tc_conduct
+          if (doc.tc_fee_receipt_no !== undefined && !row.tc_fee_receipt_no) row.tc_fee_receipt_no = doc.tc_fee_receipt_no
+          if (doc.tc_fee_amount !== undefined && row.tc_fee_amount === undefined) row.tc_fee_amount = doc.tc_fee_amount
+          if (doc.tc_remarks !== undefined && !row.tc_remarks) row.tc_remarks = doc.tc_remarks
+          if (doc.promotion_history !== undefined && !row.promotion_history) row.promotion_history = doc.promotion_history
+        } catch {}
+      }
+    }
+    if (collectionName === 'employee_master') {
+      if (row.document_url && typeof row.document_url === 'string' && row.document_url.trim().startsWith('{')) {
+        try {
+          const doc = JSON.parse(row.document_url)
+          const meta = doc.exit_meta && typeof doc.exit_meta === 'object' ? doc.exit_meta : doc
+          if (meta.resignation_date !== undefined && !row.resignation_date) row.resignation_date = meta.resignation_date
+          if (meta.last_working_date !== undefined && !row.last_working_date) row.last_working_date = meta.last_working_date
+          if (meta.notice_period_days !== undefined && row.notice_period_days === undefined) row.notice_period_days = meta.notice_period_days
+          if (meta.notice_status !== undefined && !row.notice_status) row.notice_status = meta.notice_status
+          if (meta.exit_reason !== undefined && !row.exit_reason) row.exit_reason = meta.exit_reason
+          if (meta.exit_remarks !== undefined && !row.exit_remarks) row.exit_remarks = meta.exit_remarks
+          if (meta.relieving_letter_no !== undefined && !row.relieving_letter_no) row.relieving_letter_no = meta.relieving_letter_no
+          if (meta.relieving_issued_date !== undefined && !row.relieving_issued_date) row.relieving_issued_date = meta.relieving_issued_date
+          if (meta.clearance !== undefined && !row.clearance) row.clearance = meta.clearance
+          if (doc.doc_link !== undefined && !row.doc_link) row.doc_link = doc.doc_link
         } catch {}
       }
     }
@@ -910,6 +1015,9 @@ export async function fetchCollectionData<T = any>(collectionName: string): Prom
       if (row.remarks && typeof row.remarks === 'string' && row.remarks.trim().startsWith('{')) {
         try {
           const meta = JSON.parse(row.remarks)
+          if (meta.receipt_scope !== undefined && !row.receipt_scope) row.receipt_scope = meta.receipt_scope
+          if (meta.income_category !== undefined && !row.income_category) row.income_category = meta.income_category
+          if (meta.received_from !== undefined && !row.received_from) row.received_from = meta.received_from
           if (meta.due_month !== undefined && !row.due_month) row.due_month = meta.due_month
           if (meta.fees_amount !== undefined && row.fees_amount === undefined) row.fees_amount = meta.fees_amount
           if (meta.fine_amount !== undefined && row.fine_amount === undefined) row.fine_amount = meta.fine_amount
@@ -920,7 +1028,18 @@ export async function fetchCollectionData<T = any>(collectionName: string): Prom
           if (meta.approved_by !== undefined && !row.approved_by) row.approved_by = meta.approved_by
           if (meta.section !== undefined && !row.section) row.section = meta.section
           if (meta.roll_no !== undefined && !row.roll_no) row.roll_no = meta.roll_no
+          if (meta.previous_due_amount !== undefined && row.previous_due_amount === undefined) row.previous_due_amount = meta.previous_due_amount
+          if (meta.previous_due_reason !== undefined && !row.previous_due_reason) row.previous_due_reason = meta.previous_due_reason
+          if (meta.settled_receipt_ids !== undefined && !row.settled_receipt_ids) row.settled_receipt_ids = meta.settled_receipt_ids
+          if (meta.extra_items !== undefined && !row.extra_items) row.extra_items = meta.extra_items
+          if (meta.extra_charges_total !== undefined && row.extra_charges_total === undefined) row.extra_charges_total = meta.extra_charges_total
+          if (meta.carry_forward_amount !== undefined && row.carry_forward_amount === undefined) row.carry_forward_amount = meta.carry_forward_amount
+          if (meta.total_payable !== undefined && row.total_payable === undefined) row.total_payable = meta.total_payable
+          if (meta.notes !== undefined && row.notes === undefined) row.notes = meta.notes
         } catch {}
+      }
+      if (!row.income_category) {
+        row.income_category = 'Fee Income'
       }
     }
     if (collectionName === 'user_master') {

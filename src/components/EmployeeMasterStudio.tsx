@@ -45,6 +45,7 @@ import { modules } from '../modules'
 import { downloadSampleCsv } from '../lib/csvUtils'
 import { formatImageUrl, handleImageError } from '../lib/imageUtils'
 import { getEmployeeProbationStatus } from '../lib/leaveSalaryRules'
+import { addDaysToIsoDate, packEmployeeDocumentField } from '../lib/employeeExitUtils'
 import {
   STAFF_GOOGLE_DRIVE_FOLDER_ID,
   STAFF_GOOGLE_DRIVE_FOLDER_NAME,
@@ -553,10 +554,15 @@ export default function EmployeeMasterStudio({
           valStr === 'Suspended'
         next.is_active = !isInactive
         const todayStr = new Date().toISOString().slice(0, 10)
-        if (isInactive) {
-          if (!next.date_of_leaving) next.date_of_leaving = todayStr
+        if (valStr === 'Notice Period' || isInactive) {
           if (!next.resignation_date) next.resignation_date = todayStr
-          if (!next.last_working_date) next.last_working_date = todayStr
+          if (!next.notice_period_days) next.notice_period_days = 30
+          if (!next.last_working_date) {
+            next.last_working_date = valStr === 'Notice Period'
+              ? addDaysToIsoDate(next.resignation_date || todayStr, Number(next.notice_period_days || 30))
+              : todayStr
+          }
+          if (!next.date_of_leaving && isInactive) next.date_of_leaving = next.last_working_date || todayStr
         }
       }
       return next
@@ -634,7 +640,7 @@ export default function EmployeeMasterStudio({
         'school-documents',
         `employees_${formState.emp_code || 'staff'}_doc`
       )
-      updateForm('document_url', url)
+      updateForm('document_url', packEmployeeDocumentField(formState.document_url, { docUrl: url }))
       setToast('Staff document uploaded')
     } catch {
       setToast('Document upload failed')
@@ -662,8 +668,27 @@ export default function EmployeeMasterStudio({
         statusStr === 'Left' ||
         statusStr === 'Suspended'
 
+      const packedDoc = packEmployeeDocumentField(formState.document_url, {
+        exitMeta:
+          formState.resignation_date ||
+          formState.last_working_date ||
+          formState.notice_period_days ||
+          formState.notice_status ||
+          formState.exit_reason
+            ? {
+                resignation_date: formState.resignation_date,
+                notice_period_days: Number(formState.notice_period_days || 30),
+                last_working_date: formState.last_working_date,
+                notice_status: (formState.notice_status as any) || (statusStr === 'Notice Period' ? 'Serving Notice' : undefined),
+                exit_reason: formState.exit_reason,
+                exit_remarks: formState.exit_remarks,
+              }
+            : undefined,
+      })
+
       const payload: Record<string, unknown> = {
         ...formState,
+        document_url: packedDoc,
         emp_code: String(formState.emp_code).trim().toUpperCase(),
         first_name: String(formState.first_name).trim(),
         last_name: String(formState.last_name).trim(),
@@ -1117,6 +1142,7 @@ export default function EmployeeMasterStudio({
           >
             <option value="">All Statuses</option>
             <option value="Active">Active</option>
+            <option value="Notice Period">Notice Period</option>
             <option value="Resigned">Resigned</option>
             <option value="Inactive">Inactive</option>
             <option value="Terminated">Terminated</option>

@@ -1,28 +1,48 @@
 import React from "react";
 import { DollarSign } from "lucide-react";
-import { FEE_TYPES } from "./constants";
+import { FEE_TYPES, INCOME_CATEGORIES } from "./constants";
+
+export interface MergedIncomeHeadOption {
+  head_name: string;
+  head_category: string;
+  default_amount: number;
+}
 
 type FeeDetailsSectionProps = {
+  incomeCategory: string;
+  setIncomeCategory: (cat: string) => void;
   feeType: string;
-  setFeeType: (type: string) => void;
+  onFeeTypeChange: (type: string) => void;
   feesAmount: number;
   setFeesAmount: (amt: number) => void;
   setAutoFetchedFromStruct: (val: boolean) => void;
   paymentDate: string;
   setPaymentDate: (date: string) => void;
+  incomeHeads: MergedIncomeHeadOption[];
   mode: "create" | "edit" | "view";
 };
 
 export const FeeDetailsSection: React.FC<FeeDetailsSectionProps> = ({
+  incomeCategory,
+  setIncomeCategory,
   feeType,
-  setFeeType,
+  onFeeTypeChange,
   feesAmount,
   setFeesAmount,
   setAutoFetchedFromStruct,
   paymentDate,
   setPaymentDate,
+  incomeHeads,
   mode,
 }) => {
+  const allHeadNames = Array.from(
+    new Set([
+      ...(feeType ? [feeType] : []),
+      ...FEE_TYPES,
+      ...incomeHeads.map((h) => h.head_name).filter(Boolean),
+    ])
+  );
+
   return (
     <div
       style={{
@@ -45,17 +65,17 @@ export const FeeDetailsSection: React.FC<FeeDetailsSectionProps> = ({
           gap: "6px",
         }}
       >
-        <DollarSign size={14} /> Fee Details
+        <DollarSign size={14} /> Fee &amp; Income Head Details
       </div>
 
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))",
           gap: "12px",
         }}
       >
-        {/* Fee Type Dropdown */}
+        {/* Income Category */}
         <div>
           <label
             style={{
@@ -66,11 +86,11 @@ export const FeeDetailsSection: React.FC<FeeDetailsSectionProps> = ({
               marginBottom: "4px",
             }}
           >
-            Fee Type <span style={{ color: "#ef4444" }}>*</span>
+            Income Category
           </label>
           <select
-            value={feeType}
-            onChange={(e) => setFeeType(e.target.value)}
+            value={incomeCategory}
+            onChange={(e) => setIncomeCategory(e.target.value)}
             disabled={mode === "view"}
             style={{
               width: "100%",
@@ -84,7 +104,44 @@ export const FeeDetailsSection: React.FC<FeeDetailsSectionProps> = ({
               outline: "none",
             }}
           >
-            {FEE_TYPES.map((ft) => (
+            {INCOME_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Fee / Income Head Dropdown */}
+        <div>
+          <label
+            style={{
+              display: "block",
+              fontSize: "12px",
+              fontWeight: 600,
+              color: "#334155",
+              marginBottom: "4px",
+            }}
+          >
+            Fee / Income Head <span style={{ color: "#ef4444" }}>*</span>
+          </label>
+          <select
+            value={feeType}
+            onChange={(e) => onFeeTypeChange(e.target.value)}
+            disabled={mode === "view"}
+            style={{
+              width: "100%",
+              padding: "8px 10px",
+              borderRadius: "6px",
+              border: "1px solid #cbd5e1",
+              background: "#ffffff",
+              fontSize: "13px",
+              color: "#0f172a",
+              fontWeight: 600,
+              outline: "none",
+            }}
+          >
+            {allHeadNames.map((ft) => (
               <option key={ft} value={ft}>
                 {ft}
               </option>
@@ -103,16 +160,16 @@ export const FeeDetailsSection: React.FC<FeeDetailsSectionProps> = ({
               marginBottom: "4px",
             }}
           >
-            Fees Amount (₹) <span style={{ color: "#ef4444" }}>*</span>
+            Amount (₹) <span style={{ color: "#ef4444" }}>*</span>
           </label>
           <div style={{ position: "relative" }}>
             <input
               type="number"
               min="0"
-              step="10"
+              step="1"
               value={feesAmount}
               onChange={(e) => {
-                const val = Number(e.target.value);
+                const val = Math.max(0, Number(e.target.value));
                 setFeesAmount(val);
                 setAutoFetchedFromStruct(false);
               }}

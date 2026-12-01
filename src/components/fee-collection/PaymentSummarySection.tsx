@@ -2,6 +2,8 @@ import React from "react";
 
 type PaymentSummarySectionProps = {
   feesAmount: number;
+  extraChargesTotal: number;
+  previousDueAmount: number;
   fineAmount: number;
   isFineWaivedAndApproved: boolean;
   amountPaid: number;
@@ -13,6 +15,8 @@ type PaymentSummarySectionProps = {
 
 export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
   feesAmount,
+  extraChargesTotal,
+  previousDueAmount,
   fineAmount,
   isFineWaivedAndApproved,
   amountPaid,
@@ -35,7 +39,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(105px, 1fr))",
           gap: "8px",
           alignItems: "center",
           textAlign: "center",
@@ -43,15 +47,25 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
         }}
       >
         <div style={{ background: "rgba(255, 255, 255, 0.1)", padding: "8px", borderRadius: "6px" }}>
-          <div style={{ fontSize: "11px", color: "#93c5fd", fontWeight: 600 }}>Fees</div>
-          <div style={{ fontSize: "16px", fontWeight: 800 }}>₹{feesAmount.toLocaleString("en-IN")}</div>
+          <div style={{ fontSize: "10px", color: "#93c5fd", fontWeight: 600 }}>Primary Fee</div>
+          <div style={{ fontSize: "15px", fontWeight: 800 }}>₹{feesAmount.toLocaleString("en-IN")}</div>
         </div>
 
-        <div style={{ fontSize: "16px", fontWeight: 800, color: "#bfdbfe" }}>+</div>
+        <div style={{ background: "rgba(255, 255, 255, 0.1)", padding: "8px", borderRadius: "6px" }}>
+          <div style={{ fontSize: "10px", color: "#93c5fd", fontWeight: 600 }}>Copies &amp; Other</div>
+          <div style={{ fontSize: "15px", fontWeight: 800 }}>₹{extraChargesTotal.toLocaleString("en-IN")}</div>
+        </div>
 
         <div style={{ background: "rgba(255, 255, 255, 0.1)", padding: "8px", borderRadius: "6px" }}>
-          <div style={{ fontSize: "11px", color: "#93c5fd", fontWeight: 600 }}>Fine</div>
-          <div style={{ fontSize: "16px", fontWeight: 800 }}>
+          <div style={{ fontSize: "10px", color: "#fde047", fontWeight: 600 }}>Prev Due</div>
+          <div style={{ fontSize: "15px", fontWeight: 800, color: "#fef08a" }}>
+            ₹{previousDueAmount.toLocaleString("en-IN")}
+          </div>
+        </div>
+
+        <div style={{ background: "rgba(255, 255, 255, 0.1)", padding: "8px", borderRadius: "6px" }}>
+          <div style={{ fontSize: "10px", color: "#93c5fd", fontWeight: 600 }}>Late Fine</div>
+          <div style={{ fontSize: "15px", fontWeight: 800 }}>
             {isFineWaivedAndApproved ? (
               <span style={{ color: "#86efac" }}>₹0</span>
             ) : (
@@ -60,27 +74,28 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
           </div>
         </div>
 
-        <div style={{ fontSize: "16px", fontWeight: 800, color: "#bfdbfe" }}>-</div>
+        <div style={{ background: "rgba(255, 255, 255, 0.16)", padding: "8px", borderRadius: "6px" }}>
+          <div style={{ fontSize: "10px", color: "#ffffff", fontWeight: 700 }}>Total Payable</div>
+          <div style={{ fontSize: "15px", fontWeight: 900 }}>₹{totalPayable.toLocaleString("en-IN")}</div>
+        </div>
 
         <div style={{ background: "rgba(255, 255, 255, 0.1)", padding: "8px", borderRadius: "6px" }}>
-          <div style={{ fontSize: "11px", color: "#93c5fd", fontWeight: 600 }}>Paid</div>
-          <div style={{ fontSize: "16px", fontWeight: 800, color: "#86efac" }}>
+          <div style={{ fontSize: "10px", color: "#93c5fd", fontWeight: 600 }}>Paid Now</div>
+          <div style={{ fontSize: "15px", fontWeight: 800, color: "#86efac" }}>
             ₹{amountPaid.toLocaleString("en-IN")}
           </div>
         </div>
 
-        <div style={{ fontSize: "16px", fontWeight: 800, color: "#bfdbfe" }}>=</div>
-
         <div
           style={{
-            background: amountDue > 0 ? "rgba(239, 68, 68, 0.3)" : "rgba(34, 197, 94, 0.3)",
+            background: amountDue > 0 ? "rgba(239, 68, 68, 0.32)" : "rgba(34, 197, 94, 0.32)",
             padding: "8px",
             borderRadius: "6px",
-            border: amountDue > 0 ? "1px solid rgba(239, 68, 68, 0.5)" : "1px solid rgba(34, 197, 94, 0.5)",
+            border: amountDue > 0 ? "1px solid rgba(239, 68, 68, 0.55)" : "1px solid rgba(34, 197, 94, 0.55)",
           }}
         >
-          <div style={{ fontSize: "11px", color: "#ffffff", fontWeight: 700 }}>Due</div>
-          <div style={{ fontSize: "18px", fontWeight: 900 }}>
+          <div style={{ fontSize: "10px", color: "#ffffff", fontWeight: 700 }}>Carry Forward Due</div>
+          <div style={{ fontSize: "16px", fontWeight: 900 }}>
             ₹{amountDue.toLocaleString("en-IN")}
           </div>
         </div>
@@ -113,9 +128,9 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
           <input
             type="number"
             min="0"
-            step="10"
+            step="1"
             value={amountPaid}
-            onChange={(e) => setAmountPaid(Number(e.target.value))}
+            onChange={(e) => setAmountPaid(Math.max(0, Number(e.target.value)))}
             readOnly={mode === "view"}
             style={{
               width: "100%",
@@ -147,7 +162,7 @@ export const PaymentSummarySection: React.FC<PaymentSummarySectionProps> = ({
                 cursor: "pointer",
               }}
             >
-              Pay Full (₹{totalPayable})
+              Pay Full (₹{totalPayable.toLocaleString("en-IN")})
             </button>
             <button
               type="button"

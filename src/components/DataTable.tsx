@@ -258,6 +258,89 @@ export default function DataTable({
                     <span style={{ background: "#eff6ff", color: "#1d4ed8", padding: "2px 8px", borderRadius: "6px", fontSize: "12px", fontWeight: 600, border: "1px solid #bfdbfe", display: "inline-flex", alignItems: "center", gap: "4px" }}>
                       📅 {String(r[c] || "—")}
                     </span>
+                  ) : c === "student_name" && mod.table === "fees_collection" ? (
+                    (() => {
+                      const isGeneral = String(r.receipt_scope || "") === "general";
+                      const party = isGeneral
+                        ? String(r.received_from || r.student_name || "General / Counter Party")
+                        : String(r.student_name || "—");
+                      return (
+                        <div>
+                          <div style={{ fontWeight: 600, color: "#0f172a" }}>{party}</div>
+                          {isGeneral && (
+                            <div style={{ fontSize: "11px", color: "#0369a1", fontWeight: 600 }}>
+                              Counter Income
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : c === "fee_type" && mod.table === "fees_collection" ? (
+                    (() => {
+                      const extraItems = Array.isArray(r.extra_items) ? r.extra_items : [];
+                      const extraTotal = Number(r.extra_charges_total || 0);
+                      const prevDue = Number(r.previous_due_amount || 0);
+                      const incomeCat = String(r.income_category || "").trim();
+                      return (
+                        <div>
+                          <div style={{ fontWeight: 600, color: "#0f172a" }}>
+                            {String(r[c] || "—")}
+                          </div>
+                          {incomeCat && (
+                            <div style={{ fontSize: "11px", color: "#475569", marginTop: "1px" }}>
+                              {incomeCat}
+                            </div>
+                          )}
+                          {(extraItems.length > 0 || prevDue > 0) && (
+                            <div style={{ fontSize: "11px", color: "#475569", marginTop: "2px" }}>
+                              {extraItems.length > 0 && (
+                                <span style={{ color: "#1d4ed8", fontWeight: 600 }}>
+                                  +{extraItems.length} item{extraItems.length > 1 ? "s" : ""} (₹
+                                  {extraTotal.toLocaleString("en-IN")})
+                                </span>
+                              )}
+                              {extraItems.length > 0 && prevDue > 0 ? " · " : ""}
+                              {prevDue > 0 && (
+                                <span style={{ color: "#9a3412", fontWeight: 600 }}>
+                                  +Prev Due ₹{prevDue.toLocaleString("en-IN")}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : c === "fees_amount" && mod.table === "fees_collection" ? (
+                    (() => {
+                      const base = Number(r[c] || 0);
+                      const extra = Number(r.extra_charges_total || 0);
+                      const prevDue = Number(r.previous_due_amount || 0);
+                      const totalBill = Number(r.total_payable ?? base + extra + prevDue);
+                      return (
+                        <div>
+                          <div style={{ fontWeight: 600 }}>₹{base.toLocaleString("en-IN")}</div>
+                          {(extra > 0 || prevDue > 0) && (
+                            <div style={{ fontSize: "11px", color: "#0369a1", fontWeight: 600 }}>
+                              Bill: ₹{totalBill.toLocaleString("en-IN")}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : c === "remarks" && mod.table === "fees_collection" ? (
+                    (() => {
+                      if (typeof r.notes === "string" && r.notes.trim()) return r.notes;
+                      const raw = String(r[c] || "").trim();
+                      if (raw.startsWith("{")) {
+                        try {
+                          const parsed = JSON.parse(raw);
+                          return parsed.notes || "—";
+                        } catch {
+                          return "—";
+                        }
+                      }
+                      return raw || "—";
+                    })()
                   ) : c.includes("amount") ||
                     c.includes("salary") ||
                     c.includes("price") ||

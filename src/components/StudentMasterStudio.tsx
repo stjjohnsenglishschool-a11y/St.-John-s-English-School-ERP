@@ -34,6 +34,9 @@ import {
   Info,
   Calculator,
   IndianRupee,
+  ArrowUpCircle,
+  BookOpen,
+  FileCheck2,
 } from 'lucide-react'
 import { supabase, logActivity, deleteDocument, saveDocument, saveBatchDocuments, fetchCollectionData, subscribeToCollection, uploadToFirebaseStorage } from '../lib/supabase'
 import { getCurrentAcademicYear, ACADEMIC_YEAR_OPTIONS, CURRENT_ACADEMIC_YEAR } from '../lib/academicYear'
@@ -42,6 +45,9 @@ import { downloadSampleCsv } from '../lib/csvUtils'
 import { formatImageUrl, handleImageError } from '../lib/imageUtils'
 import CsvImportModal from './CsvImportModal'
 import StudentGoogleScriptModal from './StudentGoogleScriptModal'
+import ClassPromotionModal from './student-studio/ClassPromotionModal'
+import StudentLedgerModal from './student-studio/StudentLedgerModal'
+import TransferCertificateModal from './student-studio/TransferCertificateModal'
 import {
   GOOGLE_DRIVE_FOLDER_ID,
   GOOGLE_DRIVE_FOLDER_NAME,
@@ -155,6 +161,25 @@ export default function StudentMasterStudio({
   const [uploadingStudentPhoto, setUploadingStudentPhoto] = useState(false)
   const [uploadingFatherPhoto, setUploadingFatherPhoto] = useState(false)
   const [uploadingMotherPhoto, setUploadingMotherPhoto] = useState(false)
+
+  // Promotion, Ledger & Outstanding, and Transfer Certificate (₹500) states
+  const [feeReceipts, setFeeReceipts] = useState<any[]>([])
+  const [showPromotionModal, setShowPromotionModal] = useState(false)
+  const [ledgerState, setLedgerState] = useState<{ open: boolean; tab: 'outstanding' | 'ledger'; student?: Student | null }>({
+    open: false,
+    tab: 'outstanding',
+    student: null,
+  })
+  const [tcState, setTcState] = useState<{ open: boolean; student?: Student | null }>({
+    open: false,
+    student: null,
+  })
+
+  useEffect(() => {
+    fetchCollectionData('fees_collection').then((rows) => {
+      if (Array.isArray(rows)) setFeeReceipts(rows)
+    }).catch(() => {})
+  }, [])
 
   // Subscribe to Google Auth state
   useEffect(() => {
@@ -1087,6 +1112,7 @@ export default function StudentMasterStudio({
 
   return (
     <div className="module-view">
+      <div className={ledgerState.open || tcState.open ? 'no-print' : ''}>
       {/* Studio Header */}
       <div className="module-hero">
         <div className="hero-left">
@@ -1095,7 +1121,31 @@ export default function StudentMasterStudio({
             <span className="count-badge">{filteredStudents.length} Students</span>
           </div>
         </div>
-        <div className="hero-actions">
+        <div className="hero-actions" style={{ flexWrap: 'wrap' }}>
+          <button
+            className="btn-secondary"
+            onClick={() => setShowPromotionModal(true)}
+            title="Promote students to next class & academic session"
+            style={{ background: '#eff6ff', color: '#1e40af', borderColor: '#bfdbfe', fontWeight: 700 }}
+          >
+            <ArrowUpCircle size={16} /> Promote Class
+          </button>
+          <button
+            className="btn-secondary"
+            onClick={() => setLedgerState({ open: true, tab: 'outstanding', student: null })}
+            title="View Student Ledgers & School-Wide Outstanding Dues"
+            style={{ background: '#fff7ed', color: '#c2410c', borderColor: '#fed7aa', fontWeight: 700 }}
+          >
+            <BookOpen size={16} /> Ledger &amp; Dues
+          </button>
+          <button
+            className="btn-secondary"
+            onClick={() => setTcState({ open: true, student: null })}
+            title="Generate Transfer Certificate (₹500 Chargeable)"
+            style={{ background: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0', fontWeight: 700 }}
+          >
+            <FileCheck2 size={16} /> Issue TC (₹500)
+          </button>
           <button
             className="btn-secondary"
             onClick={handleDownloadCleanSample}
@@ -1792,6 +1842,22 @@ export default function StudentMasterStudio({
                     )}
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: '4px' }}>
+                        <button
+                          className="action-btn"
+                          title={`View Fee Ledger for ${student.full_name}`}
+                          onClick={() => setLedgerState({ open: true, tab: 'ledger', student })}
+                          style={{ color: '#c2410c' }}
+                        >
+                          <BookOpen size={15} />
+                        </button>
+                        <button
+                          className="action-btn"
+                          title={`Issue Transfer Certificate (₹500) for ${student.full_name}`}
+                          onClick={() => setTcState({ open: true, student })}
+                          style={{ color: '#0f3661' }}
+                        >
+                          <FileCheck2 size={15} />
+                        </button>
                         {onNavigateToFees && (
                           <button
                             className="action-btn"
@@ -1862,6 +1928,7 @@ export default function StudentMasterStudio({
           </div>
         </div>
       )}
+      </div>
 
       {/* CREATE / EDIT / VIEW STUDENT MODAL */}
       {modalMode && (
@@ -2992,8 +3059,29 @@ export default function StudentMasterStudio({
                       type="url"
                       disabled={modalMode === 'view'}
                       placeholder="Paste Drive link or Document URL..."
-                      value={formState.document_url || ''}
-                      onChange={(e) => updateForm('document_url', e.target.value)}
+                      value={(() => {
+                        const raw = String(formState.document_url || '');
+                        if (raw.trim().startsWith('{')) {
+                          try {
+                            return String(JSON.parse(raw).doc_link || '');
+                          } catch {
+                            return '';
+                          }
+                        }
+                        return raw;
+                      })()}
+                      onChange={(e) => {
+                        const nextUrl = e.target.value;
+                        const raw = String(formState.document_url || '');
+                        if (raw.trim().startsWith('{')) {
+                          try {
+                            const parsed = JSON.parse(raw);
+                            updateForm('document_url', JSON.stringify({ ...parsed, doc_link: nextUrl }));
+                            return;
+                          } catch {}
+                        }
+                        updateForm('document_url', nextUrl);
+                      }}
                     />
                   </label>
                 </div>
@@ -3160,6 +3248,59 @@ export default function StudentMasterStudio({
           }}
         />
       )}
+      {/* Class Promotion Modal */}
+      <ClassPromotionModal
+        isOpen={showPromotionModal}
+        onClose={() => setShowPromotionModal(false)}
+        students={students}
+        feeReceipts={feeReceipts}
+        classesList={classes}
+        onPromoted={(updatedAll) => {
+          setStudents(updatedAll as Student[])
+          try {
+            localStorage.setItem('sjes_table_student_master', JSON.stringify(updatedAll))
+            localStorage.setItem('sjes_table_students', JSON.stringify(updatedAll))
+          } catch {}
+        }}
+        setToast={setToast}
+      />
+
+      {/* Student Ledger & School-Wide Outstanding Modal */}
+      <StudentLedgerModal
+        isOpen={ledgerState.open}
+        onClose={() => setLedgerState({ open: false, tab: 'outstanding', student: null })}
+        students={students}
+        feeStructures={feeStructures}
+        feeReceipts={feeReceipts}
+        initialStudent={ledgerState.student}
+        initialTab={ledgerState.tab}
+        onCollectFee={onNavigateToFees}
+      />
+
+      {/* Transfer Certificate (₹500 Chargeable) Modal */}
+      <TransferCertificateModal
+        isOpen={tcState.open}
+        onClose={() => setTcState({ open: false, student: null })}
+        students={students}
+        feeReceipts={feeReceipts}
+        initialStudent={tcState.student}
+        onTcIssued={(updatedStu, newReceipt) => {
+          if (newReceipt) {
+            setFeeReceipts((prev) => [newReceipt, ...prev])
+          }
+          setStudents((prev) => {
+            const next = prev.map((s) =>
+              s.admission_no === updatedStu.admission_no ? (updatedStu as Student) : s
+            )
+            try {
+              localStorage.setItem('sjes_table_student_master', JSON.stringify(next))
+              localStorage.setItem('sjes_table_students', JSON.stringify(next))
+            } catch {}
+            return next
+          })
+        }}
+        setToast={setToast}
+      />
     </div>
   )
 }
