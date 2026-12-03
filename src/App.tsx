@@ -279,6 +279,7 @@ function App() {
   const [letterModal, setLetterModal] = useState<{
     type: "warning" | "offer";
     row: Row;
+    openWhatsApp?: boolean;
   } | null>(null);
   const [toast, setToast] = useState("");
   const [authReady, setAuthReady] = useState(false);
@@ -1496,7 +1497,9 @@ function App() {
                   setSlipModalOpenWhatsApp(openWhatsApp);
                   setSlipModalRow(row);
                 }}
-                printLetter={(type, row) => setLetterModal({ type, row })}
+                printLetter={(type, row, openWhatsApp = false) =>
+                  setLetterModal({ type, row, openWhatsApp })
+                }
                 onReviewLeave={isAdminOrPrincipalOrHr ? (row) => setApprovalModalRow(row) : undefined}
               />
 
@@ -1570,6 +1573,9 @@ function App() {
         <LetterPrintModal
           data={letterModal.row}
           type={letterModal.type}
+          initialShowWhatsApp={Boolean(letterModal.openWhatsApp)}
+          onToast={setToast}
+          onUpdated={() => void refresh()}
           onClose={() => setLetterModal(null)}
         />
       )}

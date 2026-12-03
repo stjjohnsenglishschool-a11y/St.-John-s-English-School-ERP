@@ -152,6 +152,20 @@ export default function RecordModal({
       }
     }
 
+    if (mod.table === "offer_letter" && mode === "create") {
+      const now = new Date();
+      const todayIso = now.toISOString().slice(0, 10);
+      initial.offer_type = initial.offer_type || "Offer";
+      initial.offer_date = initial.offer_date || todayIso;
+      initial.joining_date = initial.joining_date || todayIso;
+      initial.offer_month = initial.offer_month || now.toLocaleString("en-US", { month: "long" });
+      initial.offer_year = initial.offer_year || now.getFullYear();
+      initial.reporting_to = initial.reporting_to || "MANDABI GANGULY (PRINCIPAL)";
+      initial.issued_by = initial.issued_by || "Cordinator / TIC";
+      initial.whatsapp_status = initial.whatsapp_status || "Pending";
+      initial.status = initial.status || "issued";
+    }
+
     return initial;
   });
 
@@ -197,6 +211,23 @@ export default function RecordModal({
         const raw = String(v || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
         if (raw.length > 0) {
           next.vendor_code = `VND-${raw.slice(0, 4)}`;
+        }
+      }
+
+      // Offer letter auto calculation: yearly_amount = basic_salary * 12 & month/year from offer_date
+      if (mod.table === "offer_letter") {
+        if (key === "basic_salary") {
+          const monthly = Number(v || 0);
+          if (!isNaN(monthly)) {
+            next.yearly_amount = Math.round(monthly * 12);
+          }
+        }
+        if (key === "offer_date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v)) {
+          const dt = new Date(`${v.slice(0, 10)}T00:00:00`);
+          if (!isNaN(dt.getTime())) {
+            next.offer_month = dt.toLocaleString("en-US", { month: "long" });
+            next.offer_year = dt.getFullYear();
+          }
         }
       }
 

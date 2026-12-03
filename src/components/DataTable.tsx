@@ -50,7 +50,7 @@ export interface DataTableProps {
   remove: (r: Row) => void;
   printReceipt?: (r: Row) => void;
   printSlip?: (r: Row, openWhatsApp?: boolean) => void;
-  printLetter?: (type: "warning" | "offer", r: Row) => void;
+  printLetter?: (type: "warning" | "offer", r: Row, openWhatsApp?: boolean) => void;
   onReviewLeave?: (r: Row) => void;
 }
 
@@ -710,23 +710,38 @@ export default function DataTable({
                     </button>
                   )}
                   {mod.table === "offer_letter" && printLetter && (
-                    <button
-                      className="action-pill"
-                      onClick={() => printLetter("offer", r)}
-                      title="View, Download & Print Offer Letter"
-                      style={{
-                        color: "#1e40af",
-                        background: "#eff6ff",
-                        border: "1px solid #bfdbfe",
-                        borderRadius: "7px",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      <Printer size={14} color="#2563eb" />
-                      <span>{isStaffOrTeacher ? "Download / Print" : "Print"}</span>
-                    </button>
+                    <>
+                      <button
+                        className="action-pill"
+                        onClick={() => printLetter("offer", r, false)}
+                        title="View, Download PDF & Print Offer Letter"
+                        style={{
+                          color: "#1e40af",
+                          background: "#eff6ff",
+                          border: "1px solid #bfdbfe",
+                          borderRadius: "7px",
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <Printer size={14} color="#2563eb" />
+                        <span>{isStaffOrTeacher ? "Download / Print" : "Print"}</span>
+                      </button>
+                      {!isStaffOrTeacher && (
+                        <button
+                          onClick={() => printLetter("offer", r, true)}
+                          title="Send Offer Letter PDF via WhatsApp & Save Link to Supabase"
+                          style={{
+                            background: "#f0fdf4",
+                            borderColor: "#86efac",
+                            padding: 0,
+                          }}
+                        >
+                          <WhatsAppLogo size={22} />
+                        </button>
+                      )}
+                    </>
                   )}
                   {mod.table === "employee_document" && r.file_url && (
                     <a

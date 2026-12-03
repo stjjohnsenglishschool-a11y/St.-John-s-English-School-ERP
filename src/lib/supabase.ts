@@ -196,6 +196,12 @@ export const TABLE_KNOWN_COLUMNS: Record<string, string[]> = {
     'increment_amount', 'increment_percentage', 'new_basic_salary', 'effective_date',
     'appraisal_cycle', 'new_designation', 'status', 'approved_by', 'remarks',
     'applied_to_master', 'applied_at', 'created_at', 'updated_at'
+  ],
+  offer_letter: [
+    'offer_id', 'offer_type', 'candidate_name', 'phone', 'address', 'designation',
+    'joining_date', 'offer_date', 'offer_month', 'offer_year', 'basic_salary',
+    'yearly_amount', 'reporting_to', 'valid_until', 'issued_by', 'pdf_url',
+    'whatsapp_status', 'whatsapp_sent_at', 'status', 'created_at', 'updated_at'
   ]
 }
 
@@ -736,6 +742,15 @@ export async function saveSupabaseRecord(
       }
     } else if (tableName === 'salary_increment' && record.increment_id && isUUID(record.increment_id)) {
       const updateRes = await resilientUpdate(tableName, record, 'increment_id', record.increment_id)
+      if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
+        resData = updateRes.data[0]
+      } else {
+        const upsertRes = await resilientUpsert(tableName, [record])
+        if (upsertRes.error) resError = upsertRes.error.message
+        else resData = upsertRes.data?.[0]
+      }
+    } else if (tableName === 'offer_letter' && record.offer_id && isUUID(record.offer_id)) {
+      const updateRes = await resilientUpdate(tableName, record, 'offer_id', record.offer_id)
       if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
         resData = updateRes.data[0]
       } else {

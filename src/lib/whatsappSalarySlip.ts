@@ -126,16 +126,18 @@ export function saveSalarySlipWhatsAppStatus(
 }
 
 /**
- * Uploads the generated Salary Slip PDF Blob to Supabase Storage ('uploads' bucket)
- * and returns a publicly accessible HTTPS URL for the WhatsApp template link parameter.
+ * Uploads any generated PDF Blob (Salary Slip or Offer Letter) to Supabase Storage ('uploads' bucket)
+ * and returns a publicly accessible HTTPS URL for WhatsApp Cloud API delivery.
  */
-export async function uploadSalarySlipPdfToStorage(
+export async function uploadPdfBlobToSupabaseStorage(
   pdfBlob: Blob,
+  folder: 'salary_slips' | 'offer_letters' | string,
   fileName: string
 ): Promise<{ success: boolean; url?: string; error?: string }> {
   try {
     const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_')
-    const path = `salary_slips/${Date.now()}_${safeName}`
+    const cleanFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '_')
+    const path = `${cleanFolder}/${Date.now()}_${safeName}`
     const pdfFile = new File([pdfBlob], safeName, { type: 'application/pdf' })
 
     const tryUploadToBucket = async (bucketName: string) => {
@@ -191,6 +193,20 @@ export async function uploadSalarySlipPdfToStorage(
   }
 }
 
+export async function uploadSalarySlipPdfToStorage(
+  pdfBlob: Blob,
+  fileName: string
+): Promise<{ success: boolean; url?: string; error?: string }> {
+  return uploadPdfBlobToSupabaseStorage(pdfBlob, 'salary_slips', fileName)
+}
+
+export async function uploadOfferLetterPdfToStorage(
+  pdfBlob: Blob,
+  fileName: string
+): Promise<{ success: boolean; url?: string; error?: string }> {
+  return uploadPdfBlobToSupabaseStorage(pdfBlob, 'offer_letters', fileName)
+}
+
 /**
  * Uploads a PDF Blob directly to Meta WhatsApp Cloud API Media endpoint
  * so it can be sent as an actual PDF document attachment.
@@ -239,17 +255,21 @@ export interface SendWhatsAppTemplateParams {
 }
 
 /**
- * Sends the approved 'salary_ai' WhatsApp template message via Meta Graph API,
- * matching the school's Google Apps Script payload structure.
+ * Sends a 4-parameter WhatsApp template message (employeeName, month, year, link) via Meta Graph API,
+ * matching the school's Apps Script payload structure for both 'salary_ai' and 'offer_letter'.
  */
-export async function sendWhatsAppSalaryTemplate(
-  params: SendWhatsAppTemplateParams,
+export async function sendWhatsAppTemplateMessage(
+  params: SendWhatsAppTemplateParams & { templateName?: string; moduleLabel?: 'salary_slip' | 'offer_letter' },
   config: WhatsAppConfig = getWhatsAppConfig()
 ): Promise<{ success: boolean; messageId?: string; error?: string; raw?: any }> {
   const formattedPhone = formatWhatsAppPhone(params.phone)
   if (!formattedPhone || formattedPhone.length < 10) {
-    return { success: false, error: 'Valid employee WhatsApp number is required.' }
+    return { success: false, error: 'Valid WhatsApp number is required.' }
   }
+
+  const effectiveTemplate = params.templateName || config.templateName || 'salary_ai'
+  const moduleKey = params.moduleLabel || 'salary_slip'
+  const actionLabel = moduleKey === 'offer_letter' ? 'Offer Letter' : 'Salary Slip'
 
   const url = `https://graph.facebook.com/${config.apiVersion}/${config.phoneNumberId}/messages`
   const payload = {
@@ -257,7 +277,7 @@ export async function sendWhatsAppSalaryTemplate(
     to: formattedPhone,
     type: 'template',
     template: {
-      name: config.templateName || 'salary_ai',
+      name: effectiveTemplate,
       language: { code: config.templateLang || 'en' },
       components: [
         {
@@ -287,8 +307,8 @@ export async function sendWhatsAppSalaryTemplate(
     if (response.ok) {
       const messageId = resJson?.messages?.[0]?.id
       await logActivity({
-        action: `Sent Salary Slip WhatsApp (${config.templateName}) to ${params.employeeName} (${formattedPhone})`,
-        module: 'salary_slip',
+        action: `Sent ${actionLabel} WhatsApp (${effectiveTemplate}) to ${params.employeeName} (${formattedPhone})`,
+        module: moduleKey,
         status: 'success',
       }).catch(() => {})
       return { success: true, messageId, raw: resJson }
@@ -299,8 +319,8 @@ export async function sendWhatsAppSalaryTemplate(
       resJson?.error?.message ||
       `WhatsApp API failed with HTTP ${response.status}`
     await logActivity({
-      action: `Failed Salary Slip WhatsApp to ${params.employeeName} (${formattedPhone})`,
-      module: 'salary_slip',
+      action: `Failed ${actionLabel} WhatsApp to ${params.employeeName} (${formattedPhone})`,
+      module: moduleKey,
       status: 'failed',
       errorMessage,
     }).catch(() => {})
@@ -309,6 +329,26 @@ export async function sendWhatsAppSalaryTemplate(
     const errorMessage = err?.message || 'Network error calling WhatsApp Cloud API'
     return { success: false, error: errorMessage }
   }
+}
+
+export async function sendWhatsAppSalaryTemplate(
+  params: SendWhatsAppTemplateParams,
+  config: WhatsAppConfig = getWhatsAppConfig()
+): Promise<{ success: boolean; messageId?: string; error?: string; raw?: any }> {
+  return sendWhatsAppTemplateMessage(
+    { ...params, templateName: config.templateName || 'salary_ai', moduleLabel: 'salary_slip' },
+    config
+  )
+}
+
+export async function sendWhatsAppOfferLetterTemplate(
+  params: SendWhatsAppTemplateParams,
+  config: WhatsAppConfig = getWhatsAppConfig()
+): Promise<{ success: boolean; messageId?: string; error?: string; raw?: any }> {
+  return sendWhatsAppTemplateMessage(
+    { ...params, templateName: 'offer_letter', moduleLabel: 'offer_letter' },
+    config
+  )
 }
 
 /**
@@ -322,6 +362,7 @@ export async function sendWhatsAppDocumentMessage(
     fileName: string
     caption?: string
     employeeName?: string
+    moduleLabel?: 'salary_slip' | 'offer_letter'
   },
   config: WhatsAppConfig = getWhatsAppConfig()
 ): Promise<{ success: boolean; messageId?: string; error?: string; raw?: any }> {
@@ -365,9 +406,11 @@ export async function sendWhatsAppDocumentMessage(
     const resJson = await response.json().catch(() => ({}))
     if (response.ok) {
       const messageId = resJson?.messages?.[0]?.id
+      const modKey = params.moduleLabel || 'salary_slip'
+      const labelTxt = modKey === 'offer_letter' ? 'Offer Letter' : 'Salary Slip'
       await logActivity({
-        action: `Sent Salary Slip PDF document via WhatsApp to ${params.employeeName || formattedPhone}`,
-        module: 'salary_slip',
+        action: `Sent ${labelTxt} PDF document via WhatsApp to ${params.employeeName || formattedPhone}`,
+        module: modKey,
         status: 'success',
       }).catch(() => {})
       return { success: true, messageId, raw: resJson }
