@@ -1704,22 +1704,26 @@ button.logout-action-btn svg {
 .bv-studio-hero {
   position: relative;
   overflow: hidden;
-  border-radius: 16px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-radius: 12px !important;
   border: 1px solid rgba(255, 255, 255, 0.42) !important;
   border-left: 1px solid rgba(255, 255, 255, 0.42) !important;
-  padding: 24px 28px !important;
-  margin-bottom: 18px !important;
-  min-height: 128px !important;
+  padding: 12px 22px !important;
+  margin-bottom: 12px !important;
+  min-height: 70px !important;
   color: #ffffff;
   background-color: #0b1e48;
   background-size: cover !important;
   background-position: center !important;
-  box-shadow: 0 14px 34px rgba(15, 31, 74, 0.18) !important;
+  box-shadow: 0 10px 26px rgba(15, 31, 74, 0.16) !important;
 }
 .dashboard-heading {
-  min-height: 152px !important;
-  padding: 28px 32px !important;
-  align-items: center;
+  min-height: 74px !important;
+  padding: 12px 22px !important;
+  align-items: center !important;
   margin-bottom: 0 !important;
   background-image:
     linear-gradient(105deg, rgba(6, 20, 56, 0.74) 0%, rgba(16, 28, 74, 0.48) 52%, rgba(30, 20, 68, 0.16) 100%),
@@ -1797,9 +1801,20 @@ main[data-active-module="reports_analytics"] .module-hero {
 .module-hero .overline,
 .page-head .overline,
 .bv-studio-hero .overline {
+  display: block;
+  margin: 0 0 2px;
+  font-size: 9.5px !important;
+  line-height: 1.2 !important;
   color: #fde68a !important;
-  letter-spacing: 1.5px;
+  letter-spacing: 1.4px;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+.hero-left {
+  gap: 2px;
+}
+.hero-title-row {
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .dashboard-heading h1,
 .module-hero h1,
@@ -1807,6 +1822,10 @@ main[data-active-module="reports_analytics"] .module-hero {
 .page-head h1,
 .bv-studio-hero h1,
 .bv-studio-hero h2 {
+  margin: 0 0 2px !important;
+  font-size: clamp(20px, 1.8vw, 24px) !important;
+  line-height: 1.18 !important;
+  letter-spacing: -0.45px !important;
   color: #ffffff !important;
   text-shadow: 0 2px 14px rgba(4, 10, 32, 0.55);
 }
@@ -1814,6 +1833,9 @@ main[data-active-module="reports_analytics"] .module-hero {
 .module-hero .hero-left p,
 .page-head p,
 .bv-studio-hero p {
+  margin: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.35 !important;
   color: #f0f7ff !important;
   text-shadow: 0 1px 8px rgba(4, 10, 32, 0.45);
 }
@@ -1824,17 +1846,37 @@ main[data-active-module="reports_analytics"] .module-hero {
   border: 1px solid rgba(255, 255, 255, 0.42);
   backdrop-filter: blur(8px);
 }
+.module-hero .count-badge,
 .page-head .page-count-inline {
-  padding: 4px 11px;
+  padding: 3px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
+}
+.dashboard-actions,
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.dashboard-actions button,
+.module-hero .btn-primary,
+.module-hero .btn-secondary,
+.page-head > button,
+.bv-studio-hero select {
+  height: 36px !important;
+  padding: 0 13px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  white-space: nowrap;
 }
 .dashboard-actions button:not(.primary) {
   background: rgba(255, 255, 255, 0.95);
   color: #0f254a;
   border: 1px solid rgba(255, 255, 255, 0.75);
-  box-shadow: 0 6px 16px rgba(5, 14, 40, 0.22);
+  box-shadow: 0 4px 12px rgba(5, 14, 40, 0.18);
 }
 .dashboard-actions button:not(.primary):hover {
   background: #ffffff;
@@ -1847,13 +1889,13 @@ main[data-active-module="reports_analytics"] .module-hero {
   background: linear-gradient(115deg, #2563eb 0%, #7c3aed 55%, #db2777 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.35) !important;
   color: #ffffff !important;
-  box-shadow: 0 8px 22px rgba(99, 102, 241, 0.38) !important;
+  box-shadow: 0 6px 16px rgba(99, 102, 241, 0.34) !important;
 }
 .module-hero .btn-secondary {
   background: rgba(255, 255, 255, 0.95);
   color: #102a56;
   border-color: rgba(255, 255, 255, 0.8);
-  box-shadow: 0 4px 12px rgba(7, 18, 48, 0.2);
+  box-shadow: 0 4px 12px rgba(7, 18, 48, 0.18);
 }
 .module-hero .btn-secondary:hover {
   background: #ffffff;
@@ -1863,6 +1905,114 @@ main[data-active-module="reports_analytics"] .module-hero {
 .bv-studio-hero select {
   color: #0f172a !important;
   background: rgba(255, 255, 255, 0.96) !important;
+}
+
+/* Compact dashboard & module workspace proportions so cards stay wide and short */
+.app > main {
+  padding: 14px 24px 12px;
+}
+.dashboard-view {
+  gap: 12px;
+}
+.live-kpis {
+  gap: 12px;
+}
+.metric-card {
+  min-height: 74px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  gap: 11px;
+}
+.metric-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.metric-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.metric-copy b {
+  font-size: 20px;
+  line-height: 1.15;
+}
+.stats-strip {
+  margin-bottom: 12px;
+  gap: 12px;
+}
+.stats-strip > div.stat-card {
+  min-height: 78px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  gap: 11px;
+}
+.stat-icon {
+  width: 42px;
+  height: 42px;
+}
+.stat-icon svg {
+  width: 20px;
+}
+.executive-grid,
+.operations-grid {
+  gap: 12px;
+}
+.dashboard-panel > header,
+.module-centre > header {
+  padding: 12px 16px;
+}
+.finance-values {
+  padding: 12px 16px;
+  gap: 10px;
+}
+.collection-progress {
+  padding: 0 16px 14px;
+}
+.attendance-body {
+  min-height: 165px;
+  padding: 14px 18px;
+}
+.module-centre {
+  padding: 16px 18px;
+}
+.module-centre > div {
+  margin-top: 12px;
+  gap: 11px;
+}
+.module-centre article {
+  min-height: 148px;
+  padding: 13px;
+}
+
+@media (max-width: 768px) {
+  .app > main {
+    padding: 12px 14px 10px;
+  }
+  .dashboard-heading,
+  .module-hero,
+  .page-head,
+  .bv-studio-hero {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    min-height: auto !important;
+    padding: 12px 16px !important;
+    gap: 10px;
+  }
+  .dashboard-actions,
+  .hero-actions {
+    width: 100%;
+  }
+}
+@media (max-width: 600px) {
+  .page-head > button {
+    width: 100%;
+    height: 40px !important;
+    justify-content: center;
+  }
+  .stats-strip > div.stat-card {
+    min-height: 74px;
+  }
 }
 
 /* 6. Front Chromatic Artwork on KPI Cards, Panels, Module Cards & Tables */
