@@ -265,6 +265,7 @@ function App() {
   }, [active, allowedModuleKeys]);
 
   const [query, setQuery] = useState("");
+  const [selectedLedgerEmployee, setSelectedLedgerEmployee] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [modal, setModal] = useState<{
@@ -469,6 +470,78 @@ function App() {
     setSortCol(null);
   };
 
+  // Group leave_ledger transactions by employee so admins inspect one clean employee passbook at a time
+  const ledgerEmployees = useMemo(() => {
+    if (!mod || mod.table !== "leave_ledger") return [];
+    const empByIdOrName = new Map<string, any>();
+    for (const emp of employeeList) {
+      if (emp.emp_id) empByIdOrName.set(String(emp.emp_id).toLowerCase(), emp);
+      if (emp.emp_code) empByIdOrName.set(String(emp.emp_code).toLowerCase(), emp);
+      const fn = `${emp.first_name || ""} ${emp.last_name || ""}`.trim().toLowerCase();
+      if (fn) empByIdOrName.set(fn, emp);
+    }
+
+    const grouped = new Map<
+      string,
+      {
+        key: string;
+        empCode: string;
+        employeeName: string;
+        credited: number;
+        debited: number;
+        netBalance: number;
+        txCount: number;
+      }
+    >();
+
+    for (const r of rows) {
+      const name = String(r.employee_name || "").trim();
+      const lowerName = name.toLowerCase();
+      const rawCode = String(r.emp_code || r.user_id || "").trim();
+      if (lowerName.includes("mandabi") || rawCode.toUpperCase() === "EMP-006") continue;
+
+      const matchedEmp =
+        empByIdOrName.get(String(r.emp_id || "").toLowerCase()) ||
+        empByIdOrName.get(String(r.user_id || "").toLowerCase()) ||
+        empByIdOrName.get(lowerName);
+      const empCode = String(matchedEmp?.emp_code || r.emp_code || "").trim();
+      const key = String(r.emp_id || r.user_id || empCode || lowerName || name).trim();
+      if (!key) continue;
+
+      const t = String(r.type || r.transaction_type || "").toLowerCase();
+      const isCredit = t.includes("credit") || Number(r.credit || 0) > 0;
+      const amt = Number(r.amount ?? (isCredit ? r.credit : r.debit) ?? 0);
+
+      const cur = grouped.get(key) || {
+        key,
+        empCode,
+        employeeName: name || empCode || key,
+        credited: 0,
+        debited: 0,
+        netBalance: 0,
+        txCount: 0,
+      };
+      if (isCredit) cur.credited += amt;
+      else cur.debited += amt;
+      cur.netBalance = Math.max(0, Number((cur.credited - cur.debited).toFixed(2)));
+      cur.txCount += 1;
+      grouped.set(key, cur);
+    }
+
+    return Array.from(grouped.values()).sort((a, b) =>
+      (a.empCode || a.employeeName).localeCompare(b.empCode || b.employeeName)
+    );
+  }, [mod, rows, employeeList]);
+
+  const effectiveLedgerEmployee = useMemo(() => {
+    if (!mod || mod.table !== "leave_ledger" || isStaffOrTeacher) return "ALL";
+    if (selectedLedgerEmployee === "ALL") return "ALL";
+    if (selectedLedgerEmployee && ledgerEmployees.some((e) => e.key === selectedLedgerEmployee)) {
+      return selectedLedgerEmployee;
+    }
+    return ledgerEmployees[0]?.key || "ALL";
+  }, [mod, isStaffOrTeacher, selectedLedgerEmployee, ledgerEmployees]);
+
   const filtered = useMemo(() => {
     let list = rows;
 
@@ -478,6 +551,16 @@ function App() {
         const name = String(r.employee_name || "").toLowerCase().trim();
         const code = String(r.emp_code || r.user_id || "").toUpperCase().trim();
         return !name.includes("mandabi ganguly") && !name.includes("mandabi") && code !== "EMP-006";
+      });
+    }
+
+    // Isolate single employee ledger by default in Leave Ledger (unless "ALL" is chosen)
+    if (mod && mod.table === "leave_ledger" && !isStaffOrTeacher && effectiveLedgerEmployee !== "ALL") {
+      list = list.filter((r) => {
+        const name = String(r.employee_name || "").trim();
+        const rawCode = String(r.emp_code || "").trim();
+        const key = String(r.emp_id || r.user_id || rawCode || name.toLowerCase() || name).trim();
+        return key === effectiveLedgerEmployee;
       });
     }
 
@@ -547,9 +630,18 @@ function App() {
           ? String(valA).localeCompare(String(valB))
           : String(valB).localeCompare(String(valA));
       });
+    } else if (mod && mod.table === "leave_ledger") {
+      list = [...list].sort((a, b) => {
+        const empCmp = String(a.employee_name || "").localeCompare(String(b.employee_name || ""));
+        if (effectiveLedgerEmployee === "ALL" && empCmp !== 0) return empCmp;
+        const dA = String(a.transaction_date || a.entry_date || "");
+        const dB = String(b.transaction_date || b.entry_date || "");
+        if (dA !== dB) return dA.localeCompare(dB);
+        return Number(b.credit || 0) - Number(a.credit || 0);
+      });
     }
     return list;
-  }, [rows, query, sortCol, sortAsc, isStaffOrTeacher, mod, currentEmployeeRecord, currentUser]);
+  }, [rows, query, sortCol, sortAsc, isStaffOrTeacher, mod, currentEmployeeRecord, currentUser, effectiveLedgerEmployee]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paginatedRows = useMemo(() => {
@@ -1161,6 +1253,9 @@ function App() {
                 getCurrentAcademicYear={getCurrentAcademicYear}
                 getLeaveSession={getLeaveSession}
                 setToast={setToast}
+                ledgerEmployees={ledgerEmployees}
+                selectedLedgerEmployee={effectiveLedgerEmployee}
+                onSelectLedgerEmployee={setSelectedLedgerEmployee}
               />
             )}
 

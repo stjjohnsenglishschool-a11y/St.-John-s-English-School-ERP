@@ -344,7 +344,7 @@ export default function DataTable({
                       }
                       return raw || "—";
                     })()
-                  ) : c.includes("amount") ||
+                  ) : (c.includes("amount") && mod.table !== "leave_ledger") ||
                     c.includes("salary") ||
                     c.includes("price") ||
                     c.includes("cost") ? (
@@ -554,23 +554,43 @@ export default function DataTable({
                       );
                     })()
                   ) : c === "amount" && mod.table === "leave_ledger" ? (
-                    <span style={{ fontWeight: 700, fontSize: "12px" }}>
-                      {Number(r.amount ?? (r.credit || r.debit || 0))} PL
-                    </span>
+                    (() => {
+                      const t = String(r.type || r.transaction_type || "").toLowerCase();
+                      const isCredit = t.includes("credit") || Number(r.credit || 0) > 0;
+                      const amt = Number(r.amount ?? (r.credit || r.debit || 0));
+                      return (
+                        <span
+                          style={{
+                            fontWeight: 800,
+                            fontSize: "12px",
+                            color: isCredit ? "#047857" : "#b91c1c",
+                          }}
+                        >
+                          {isCredit ? "+" : "-"}
+                          {amt} PL
+                        </span>
+                      );
+                    })()
                   ) : c === "balance_after" && mod.table === "leave_ledger" ? (
-                    <span
-                      style={{
-                        background: "#eff6ff",
-                        color: "#1e40af",
-                        border: "1px solid #bfdbfe",
-                        padding: "2px 8px",
-                        borderRadius: "12px",
-                        fontSize: "12px",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {Number(r.balance_after ?? r.balance ?? 0)} PL
-                    </span>
+                    (() => {
+                      const bal = Number(r.balance_after ?? r.balance ?? 0);
+                      const isNeg = bal < 0;
+                      return (
+                        <span
+                          style={{
+                            background: isNeg ? "#fff7ed" : "#eff6ff",
+                            color: isNeg ? "#c2410c" : "#1e40af",
+                            border: `1px solid ${isNeg ? "#fed7aa" : "#bfdbfe"}`,
+                            padding: "2px 8px",
+                            borderRadius: "12px",
+                            fontSize: "12px",
+                            fontWeight: 700,
+                          }}
+                        >
+                          {bal} PL
+                        </span>
+                      );
+                    })()
                   ) : c === "reference_id" && mod.table === "leave_ledger" ? (
                     <span
                       style={{

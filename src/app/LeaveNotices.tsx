@@ -2,6 +2,16 @@ import React, { useState } from "react";
 import { ShieldCheck, Plus, Sparkles, FileText, BookOpen, Check, ExternalLink, X, Code } from "lucide-react";
 import { SUPABASE_LEAVE_MIGRATION_SQL } from "../lib/supabase";
 
+export type LedgerEmployeeOption = {
+  key: string;
+  empCode: string;
+  employeeName: string;
+  credited: number;
+  debited: number;
+  netBalance: number;
+  txCount: number;
+};
+
 type LeaveNoticesProps = {
   modTable: "leave_application" | "leave_balance" | "leave_ledger";
   rows: Record<string, unknown>[];
@@ -14,6 +24,9 @@ type LeaveNoticesProps = {
   getCurrentAcademicYear: () => string;
   getLeaveSession: () => { sessionName: string };
   setToast?: (msg: string) => void;
+  ledgerEmployees?: LedgerEmployeeOption[];
+  selectedLedgerEmployee?: string;
+  onSelectLedgerEmployee?: (key: string) => void;
 };
 
 export const LeaveNotices: React.FC<LeaveNoticesProps> = ({
@@ -28,6 +41,9 @@ export const LeaveNotices: React.FC<LeaveNoticesProps> = ({
   getCurrentAcademicYear,
   getLeaveSession,
   setToast,
+  ledgerEmployees = [],
+  selectedLedgerEmployee = "ALL",
+  onSelectLedgerEmployee,
 }) => {
   const [copiedSql, setCopiedSql] = useState(false);
   const [showSqlModal, setShowSqlModal] = useState(false);
@@ -402,6 +418,11 @@ export const LeaveNotices: React.FC<LeaveNoticesProps> = ({
   }
 
   if (modTable === "leave_ledger") {
+    const activeSummary =
+      selectedLedgerEmployee && selectedLedgerEmployee !== "ALL"
+        ? ledgerEmployees.find((e) => e.key === selectedLedgerEmployee) || null
+        : null;
+
     return (
       <>
         {sqlModalElement}
@@ -411,94 +432,84 @@ export const LeaveNotices: React.FC<LeaveNoticesProps> = ({
             border: "1px solid #cbd5e1",
             borderRadius: "10px",
             padding: "14px 18px",
-            marginBottom: "14px",
+            marginBottom: "12px",
             fontSize: "13px",
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            justifyContent: "space-between",
+            display: "grid",
             gap: "12px",
           }}
         >
-          <div style={{ flex: 1, minWidth: "280px" }}>
-            <div
-              style={{
-                fontWeight: 800,
-                color: "#0f172a",
-                fontSize: "14px",
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-              }}
-            >
-              <BookOpen size={18} color="#0f3661" />
-              <span>
-                {isStaffOrTeacher
-                  ? `My Privilege Leave (PL) Ledger Audit Trail (${getCurrentAcademicYear()})`
-                  : `Official PL Leave Ledger & Audit Trail (${getCurrentAcademicYear()})`}
-              </span>
-              <span
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+            }}
+          >
+            <div style={{ flex: 1, minWidth: "280px" }}>
+              <div
                 style={{
-                  fontSize: "11px",
-                  fontWeight: 700,
-                  padding: "2px 8px",
-                  borderRadius: "12px",
-                  background: "#dbeafe",
-                  color: "#1e40af",
+                  fontWeight: 800,
+                  color: "#0f172a",
+                  fontSize: "14px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  flexWrap: "wrap",
                 }}
               >
-                {rows.length} Ledger Transactions
-              </span>
+                <BookOpen size={18} color="#0f3661" />
+                <span>
+                  {isStaffOrTeacher
+                    ? `My Privilege Leave (PL) Ledger Audit Trail (${getCurrentAcademicYear()})`
+                    : activeSummary
+                    ? `${activeSummary.employeeName} (${activeSummary.empCode}) — Individual PL Ledger`
+                    : `Official PL Leave Ledger & Audit Trail (${getCurrentAcademicYear()})`}
+                </span>
+                <span
+                  style={{
+                    fontSize: "11px",
+                    fontWeight: 700,
+                    padding: "2px 8px",
+                    borderRadius: "12px",
+                    background: "#dbeafe",
+                    color: "#1e40af",
+                  }}
+                >
+                  {activeSummary
+                    ? `${activeSummary.txCount} Transactions`
+                    : `${rows.length} Total Transactions`}
+                </span>
+              </div>
+              <div style={{ color: "#475569", fontSize: "12px", marginTop: "3px" }}>
+                Per-employee PL passbook: Monthly Credits (+1 PL), Approved Leave Debits (-PL), and Running Closing Balance
+              </div>
             </div>
-            <div style={{ color: "#475569", fontSize: "12px", marginTop: "3px" }}>
-              • Schema: Employee ID, transaction_date, type (Credit/Debit), amount, balance_after, reference_id • Automatic Monthly PL Credits & Debits
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-            <button
-              onClick={() => setActive("leave_balance")}
-              style={{
-                background: "#fff",
-                color: "#475569",
-                border: "1px solid #cbd5e1",
-                padding: "7px 12px",
-                borderRadius: "6px",
-                fontSize: "12px",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              View Balances
-            </button>
-            <button
-              onClick={() => setShowSqlModal(true)}
-              title="View or Copy Supabase SQL for leave_balance & leave_ledger"
-              style={{
-                background: "#0f3661",
-                color: "#fff",
-                border: "none",
-                padding: "7px 13px",
-                borderRadius: "6px",
-                fontSize: "12px",
-                fontWeight: 700,
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              <Code size={14} />
-              View / Copy SQL
-            </button>
-            {!isStaffOrTeacher && (
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <button
-                onClick={handleAutoInitLeaveBalances}
-                title="Automatically calculate & sync 1 PL/month for all staff based on Date of Joining directly in Supabase"
+                onClick={() => setActive("leave_balance")}
                 style={{
-                  background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
+                  background: "#fff",
+                  color: "#475569",
+                  border: "1px solid #cbd5e1",
+                  padding: "7px 12px",
+                  borderRadius: "6px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                View Balances
+              </button>
+              <button
+                onClick={() => setShowSqlModal(true)}
+                title="View or Copy Supabase SQL for leave_balance & leave_ledger"
+                style={{
+                  background: "#0f3661",
                   color: "#fff",
                   border: "none",
-                  padding: "7px 14px",
+                  padding: "7px 13px",
                   borderRadius: "6px",
                   fontSize: "12px",
                   fontWeight: 700,
@@ -506,14 +517,178 @@ export const LeaveNotices: React.FC<LeaveNoticesProps> = ({
                   display: "flex",
                   alignItems: "center",
                   gap: "6px",
-                  boxShadow: "0 2px 4px rgba(37,99,235,0.2)",
                 }}
               >
-                <Sparkles size={14} />
-                Sync Ledger & Balances
+                <Code size={14} />
+                View / Copy SQL
               </button>
-            )}
+              {!isStaffOrTeacher && (
+                <button
+                  onClick={handleAutoInitLeaveBalances}
+                  title="Automatically calculate & sync 1 PL/month for all staff based on Date of Joining directly in Supabase"
+                  style={{
+                    background: "linear-gradient(135deg, #2563eb, #1d4ed8)",
+                    color: "#fff",
+                    border: "none",
+                    padding: "7px 14px",
+                    borderRadius: "6px",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    boxShadow: "0 2px 4px rgba(37,99,235,0.2)",
+                  }}
+                >
+                  <Sparkles size={14} />
+                  Sync Ledger &amp; Balances
+                </button>
+              )}
+            </div>
           </div>
+
+          {!isStaffOrTeacher && ledgerEmployees.length > 0 && onSelectLedgerEmployee && (
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                paddingTop: "10px",
+                borderTop: "1px solid #e2e8f0",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <label
+                  style={{
+                    fontSize: "12px",
+                    fontWeight: 800,
+                    color: "#0f3661",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Select Employee Ledger:
+                </label>
+                <select
+                  value={selectedLedgerEmployee}
+                  onChange={(e) => {
+                    onSelectLedgerEmployee(e.target.value);
+                    setPage(1);
+                  }}
+                  style={{
+                    height: "36px",
+                    minWidth: "280px",
+                    padding: "0 12px",
+                    borderRadius: "8px",
+                    border: "1.5px solid #93c5fd",
+                    background: "#ffffff",
+                    color: "#0f172a",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                  }}
+                >
+                  {ledgerEmployees.map((emp) => (
+                    <option key={emp.key} value={emp.key}>
+                      {emp.empCode ? `${emp.empCode} · ` : ""}
+                      {emp.employeeName} (Credited: {emp.credited} | Taken: {emp.debited} | Bal: {emp.netBalance} PL)
+                    </option>
+                  ))}
+                  <option value="ALL">All Employees Combined ({rows.length} Transactions)</option>
+                </select>
+                {selectedLedgerEmployee !== "ALL" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectLedgerEmployee("ALL");
+                      setPage(1);
+                    }}
+                    style={{
+                      height: "34px",
+                      padding: "0 10px",
+                      borderRadius: "7px",
+                      border: "1px solid #cbd5e1",
+                      background: "#fff",
+                      color: "#475569",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Show All Staff ({rows.length})
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (ledgerEmployees[0]) {
+                        onSelectLedgerEmployee(ledgerEmployees[0].key);
+                        setPage(1);
+                      }
+                    }}
+                    style={{
+                      height: "34px",
+                      padding: "0 10px",
+                      borderRadius: "7px",
+                      border: "1px solid #93c5fd",
+                      background: "#eff6ff",
+                      color: "#1d4ed8",
+                      fontSize: "11px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Switch to Individual Employee View
+                  </button>
+                )}
+              </div>
+
+              {activeSummary && (
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                  <span
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "8px",
+                      background: "#ecfdf5",
+                      border: "1px solid #a7f3d0",
+                      color: "#065f46",
+                      fontSize: "12px",
+                      fontWeight: 800,
+                    }}
+                  >
+                    Total Credited: +{activeSummary.credited} PL
+                  </span>
+                  <span
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "8px",
+                      background: "#fef2f2",
+                      border: "1px solid #fecaca",
+                      color: "#991b1b",
+                      fontSize: "12px",
+                      fontWeight: 800,
+                    }}
+                  >
+                    Approved Taken: -{activeSummary.debited} PL
+                  </span>
+                  <span
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: "8px",
+                      background: "#eff6ff",
+                      border: "1px solid #bfdbfe",
+                      color: "#1e40af",
+                      fontSize: "12px",
+                      fontWeight: 800,
+                    }}
+                  >
+                    Closing Balance: {activeSummary.netBalance} PL
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </>
     );

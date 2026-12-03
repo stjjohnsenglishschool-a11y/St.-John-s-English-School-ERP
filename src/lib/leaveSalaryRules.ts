@@ -613,13 +613,17 @@ export function generateStaffLeaveLedger(
     });
   }
 
-  // Sort chronologically by entry_date
-  entries.sort((a, b) => new Date(a.entry_date).getTime() - new Date(b.entry_date).getTime());
+  // Sort chronologically by entry_date (Credits before Debits on the same date)
+  entries.sort((a, b) => {
+    const tDiff = new Date(a.entry_date).getTime() - new Date(b.entry_date).getTime();
+    if (tDiff !== 0) return tDiff;
+    return Number(b.credit || 0) - Number(a.credit || 0);
+  });
 
-  // Compute running balance
+  // Compute running balance chronologically without dropping pre-credit debits
   let running = 0;
   for (const entry of entries) {
-    running = Math.max(0, running + entry.credit - entry.debit);
+    running = Number((running + entry.credit - entry.debit).toFixed(2));
     entry.balance = running;
     entry.balance_after = running;
   }
