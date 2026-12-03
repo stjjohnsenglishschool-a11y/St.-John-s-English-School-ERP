@@ -87,10 +87,7 @@ export default function IDCardStudio({
     DEFAULT_SIGNATORY_SVG
   )
   const [signaturePreview, setSignaturePreview] = useState('')
-  const [expiry, setExpiry] = useState(() => {
-    const nextYear = new Date().getFullYear() + 1
-    return `${nextYear}-03-31`
-  })
+  const [expiry, setExpiry] = useState('2026 - 27')
   const [qr, setQr] = useState('')
   const [busy, setBusy] = useState(false)
   const [uploadingTarget, setUploadingTarget] = useState<
@@ -1036,9 +1033,10 @@ export default function IDCardStudio({
         )}
 
         <label style={{ marginTop: '12px' }}>
-          Valid Until
+          Session
           <input
-            type="date"
+            type="text"
+            placeholder="2026 - 27"
             value={expiry}
             onChange={(e) => setExpiry(e.target.value)}
           />

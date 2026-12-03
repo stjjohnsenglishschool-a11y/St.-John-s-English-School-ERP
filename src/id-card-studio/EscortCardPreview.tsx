@@ -260,7 +260,7 @@ export const EscortCardPreview: React.FC<EscortCardPreviewProps> = ({
                 marginTop: '1px',
               }}
             >
-              Valid: {expiry || '31-03-2027'}
+              Session: {expiry || '2026 - 27'}
             </div>
           </div>
         </div>

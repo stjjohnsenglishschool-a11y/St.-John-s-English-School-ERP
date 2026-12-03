@@ -114,8 +114,8 @@ export const StandardCardPreview: React.FC<StandardCardPreviewProps> = ({
 
             <dt>Mobile</dt>
             <dd>{selected?.mobile || '9876543210'}</dd>
-            <dt>Valid Until</dt>
-            <dd>{expiry}</dd>
+            <dt>Session</dt>
+            <dd>{expiry || '2026 - 27'}</dd>
           </dl>
         </div>
       </div>
