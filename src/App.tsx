@@ -1264,6 +1264,7 @@ function App() {
               <LetterNotices
                 modTable={mod.table}
                 isStaffOrTeacher={isStaffOrTeacher}
+                setToast={setToast}
               />
             )}
 

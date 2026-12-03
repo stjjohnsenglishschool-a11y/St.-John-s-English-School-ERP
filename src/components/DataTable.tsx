@@ -204,22 +204,26 @@ export default function DataTable({
                           String(r[c]) === "false" ||
                           String(r[c]).toLowerCase() === "absent" ||
                           String(r[c]).toLowerCase() === "rejected" ||
-                          String(r[c]).toLowerCase() === "cancelled"
+                          String(r[c]).toLowerCase() === "cancelled" ||
+                          String(r[c]).toLowerCase() === "failed"
                             ? "#fff0f0"
                             : String(r[c]).toLowerCase() === "pending" ||
                               String(r[c]).toLowerCase() === "partial" ||
-                              String(r[c]).toLowerCase() === "draft"
+                              String(r[c]).toLowerCase() === "draft" ||
+                              (mod.table === "offer_letter" && c === "whatsapp_status" && (r[c] === null || r[c] === undefined))
                             ? "#fff7e6"
                             : "#e9f8f1",
                         color:
                           String(r[c]) === "false" ||
                           String(r[c]).toLowerCase() === "absent" ||
                           String(r[c]).toLowerCase() === "rejected" ||
-                          String(r[c]).toLowerCase() === "cancelled"
+                          String(r[c]).toLowerCase() === "cancelled" ||
+                          String(r[c]).toLowerCase() === "failed"
                             ? "#c44558"
                             : String(r[c]).toLowerCase() === "pending" ||
                               String(r[c]).toLowerCase() === "partial" ||
-                              String(r[c]).toLowerCase() === "draft"
+                              String(r[c]).toLowerCase() === "draft" ||
+                              (mod.table === "offer_letter" && c === "whatsapp_status" && (r[c] === null || r[c] === undefined))
                             ? "#b5731c"
                             : "#187454",
                       }}
@@ -228,14 +232,35 @@ export default function DataTable({
                         style={{
                           background:
                             String(r[c]) === "false" ||
-                            String(r[c]).toLowerCase() === "absent"
+                            String(r[c]).toLowerCase() === "absent" ||
+                            String(r[c]).toLowerCase() === "failed"
                               ? "#c44558"
-                              : String(r[c]).toLowerCase() === "pending"
+                              : String(r[c]).toLowerCase() === "pending" ||
+                                (mod.table === "offer_letter" && c === "whatsapp_status" && (r[c] === null || r[c] === undefined))
                               ? "#b5731c"
                               : "#1fa472",
                         }}
                       />
-                      {String(r[c] ?? (c === "is_active" ? "Active" : "—"))}
+                      {String(
+                        r[c] ??
+                          (c === "is_active"
+                            ? "Active"
+                            : mod.table === "offer_letter" && c === "whatsapp_status"
+                            ? "Pending"
+                            : "—")
+                      )}
+                    </span>
+                  ) : mod.table === "offer_letter" && c === "offer_type" ? (
+                    <span>{String(r[c] || "Offer")}</span>
+                  ) : mod.table === "offer_letter" && c === "yearly_amount" ? (
+                    <span>
+                      {(() => {
+                        const yrVal =
+                          r[c] !== undefined && r[c] !== null && r[c] !== ""
+                            ? Number(r[c])
+                            : Number(r.basic_salary || 0) * 12;
+                        return yrVal > 0 ? `₹${yrVal.toLocaleString("en-IN")}` : "—";
+                      })()}
                     </span>
                   ) : c === "fine_amount" && mod.table === "fees_collection" ? (
                     (() => {

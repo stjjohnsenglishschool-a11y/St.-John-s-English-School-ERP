@@ -152,14 +152,25 @@ export default function RecordModal({
       }
     }
 
-    if (mod.table === "offer_letter" && mode === "create") {
-      const now = new Date();
-      const todayIso = now.toISOString().slice(0, 10);
+    if (mod.table === "offer_letter") {
+      const refDateStr = String(initial.offer_date || initial.joining_date || "");
+      const dt = refDateStr && /^\d{4}-\d{2}-\d{2}/.test(refDateStr)
+        ? new Date(`${refDateStr.slice(0, 10)}T00:00:00`)
+        : new Date();
+      const validDt = isNaN(dt.getTime()) ? new Date() : dt;
+      const todayIso = new Date().toISOString().slice(0, 10);
+
       initial.offer_type = initial.offer_type || "Offer";
       initial.offer_date = initial.offer_date || todayIso;
       initial.joining_date = initial.joining_date || todayIso;
-      initial.offer_month = initial.offer_month || now.toLocaleString("en-US", { month: "long" });
-      initial.offer_year = initial.offer_year || now.getFullYear();
+      initial.offer_month = initial.offer_month || validDt.toLocaleString("en-US", { month: "long" });
+      initial.offer_year = initial.offer_year || validDt.getFullYear();
+      if (
+        (initial.yearly_amount === undefined || initial.yearly_amount === null || initial.yearly_amount === "") &&
+        Number(initial.basic_salary || 0) > 0
+      ) {
+        initial.yearly_amount = Math.round(Number(initial.basic_salary) * 12);
+      }
       initial.reporting_to = initial.reporting_to || "MANDABI GANGULY (PRINCIPAL)";
       initial.issued_by = initial.issued_by || "Cordinator / TIC";
       initial.whatsapp_status = initial.whatsapp_status || "Pending";
