@@ -22,4 +22,14 @@ begin
       on storage.objects for insert
       with check (bucket_id = 'uploads');
   end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'storage' and tablename = 'objects' and policyname = 'Allow salary slip PDF updates'
+  ) then
+    create policy "Allow salary slip PDF updates"
+      on storage.objects for update
+      using (bucket_id = 'uploads')
+      with check (bucket_id = 'uploads');
+  end if;
 end $$;

@@ -138,24 +138,54 @@ export async function uploadSalarySlipPdfToStorage(
     const path = `salary_slips/${Date.now()}_${safeName}`
     const pdfFile = new File([pdfBlob], safeName, { type: 'application/pdf' })
 
-    const { data, error } = await supabase.storage.from('uploads').upload(path, pdfFile, {
-      contentType: 'application/pdf',
-      cacheControl: '3600',
-      upsert: true,
-    })
-
-    if (error) {
-      return { success: false, error: error.message }
+    const tryUploadToBucket = async (bucketName: string) => {
+      const { data, error } = await supabase.storage.from(bucketName).upload(path, pdfFile, {
+        contentType: 'application/pdf',
+        cacheControl: '3600',
+        upsert: true,
+      })
+      if (error) return { error: error.message }
+      if (data?.path) {
+        const { data: publicUrlData } = supabase.storage.from(bucketName).getPublicUrl(data.path)
+        if (publicUrlData?.publicUrl) {
+          return { url: publicUrlData.publicUrl }
+        }
+      }
+      return { error: 'Upload completed but public URL could not be generated.' }
     }
 
-    if (data?.path) {
-      const { data: publicUrlData } = supabase.storage.from('uploads').getPublicUrl(data.path)
-      if (publicUrlData?.publicUrl) {
-        return { success: true, url: publicUrlData.publicUrl }
+    let result = await tryUploadToBucket('uploads')
+
+    // If 'uploads' bucket doesn't exist yet, try auto-creating it or using an existing public bucket
+    if (result.error && /bucket not found/i.test(result.error)) {
+      try {
+        await supabase.storage.createBucket('uploads', { public: true })
+        result = await tryUploadToBucket('uploads')
+      } catch {
+        // ignore if anon key lacks bucket-creation privileges
+      }
+
+      if (result.error && /bucket not found/i.test(result.error)) {
+        try {
+          const { data: buckets } = await supabase.storage.listBuckets()
+          const publicBucket = (buckets || []).find((b) => b.public) || buckets?.[0]
+          if (publicBucket?.name) {
+            result = await tryUploadToBucket(publicBucket.name)
+          }
+        } catch {
+          // ignore
+        }
       }
     }
 
-    return { success: false, error: 'Upload completed but public URL could not be generated.' }
+    if (result.url) {
+      return { success: true, url: result.url }
+    }
+
+    return {
+      success: false,
+      error: result.error || 'Failed to upload PDF to Supabase Storage.',
+    }
   } catch (err: any) {
     return { success: false, error: err?.message || 'Failed to upload PDF to Supabase Storage.' }
   }

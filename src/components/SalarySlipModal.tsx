@@ -298,7 +298,10 @@ export default function SalarySlipModal({
           pdfLink = uploadRes.url;
           setUploadedPdfUrl(uploadRes.url);
         } else {
-          const errText = `Cloud PDF link upload failed (${uploadRes.error || "Storage bucket unavailable"}). Use "Send Direct PDF File" below or paste a Google Drive PDF link.`;
+          const isMissingBucket = /bucket not found/i.test(uploadRes.error || "");
+          const errText = isMissingBucket
+            ? `Supabase Storage bucket "uploads" was not found. Create a public bucket named "uploads" in Supabase Dashboard → Storage (or run the SQL setup), or use "Send Direct PDF File".`
+            : `Supabase PDF save failed (${uploadRes.error || "Storage upload error"}). You can still use "Send Direct PDF File".`;
           setWhatsappFeedback({ type: "error", text: errText });
           setSendingWhatsApp(false);
           setSendingStep("");
@@ -727,13 +730,13 @@ export default function SalarySlipModal({
 
               <div>
                 <label style={{ display: "block", fontSize: "11px", fontWeight: 700, color: "#14532d", marginBottom: "4px" }}>
-                  PDF Link (auto-uploaded on send, or paste Drive URL)
+                  Supabase PDF Link (auto-saved on send)
                 </label>
                 <input
                   type="url"
                   value={uploadedPdfUrl}
                   onChange={(e) => setUploadedPdfUrl(e.target.value)}
-                  placeholder="Auto-generated after PDF upload..."
+                  placeholder="Auto-saved to Supabase Storage on send..."
                   style={{
                     width: "100%",
                     padding: "8px 10px",
