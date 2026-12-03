@@ -3,27 +3,23 @@ import {
   Printer,
   Download,
   X,
-  MessageCircle,
   Send,
-  Settings,
   CheckCircle2,
   AlertCircle,
   ExternalLink,
   FileText,
   Loader2,
-  RotateCcw,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { fetchCollectionData, isUUID } from "../lib/supabase";
 import { calculateEmployeeLeaveSummary, EmployeeLeaveSummary } from "../lib/leaveSalaryRules";
 import { AuthorisedSignatureSvg } from "../lib/signatureData";
+import { WhatsAppLogo } from "./WhatsAppLogo";
 import {
   WhatsAppConfig,
   SalarySlipWhatsAppStatus,
   getWhatsAppConfig,
-  saveWhatsAppConfig,
-  resetWhatsAppConfig,
   formatWhatsAppPhone,
   getSalarySlipWhatsAppStatus,
   saveSalarySlipWhatsAppStatus,
@@ -69,8 +65,7 @@ export default function SalarySlipModal({
     messageId?: string;
   } | null>(null);
   const [lastSendStatus, setLastSendStatus] = useState<SalarySlipWhatsAppStatus | null>(null);
-  const [showApiSettings, setShowApiSettings] = useState(false);
-  const [waConfig, setWaConfig] = useState<WhatsAppConfig>(() => getWhatsAppConfig());
+  const [waConfig] = useState<WhatsAppConfig>(() => getWhatsAppConfig());
 
   // Month & Year parsing
   const slipMonth = String(slip.month || "August");
@@ -257,10 +252,7 @@ export default function SalarySlipModal({
       if (!res) return;
       res.pdf.save(res.fileName);
       setPdfReadyBanner(true);
-      setWhatsappFeedback({
-        type: "info",
-        text: `PDF generated (${res.fileName}). Click "Send via WhatsApp" to send it to ${empName}.`,
-      });
+      setWhatsappFeedback(null);
     } catch (err) {
       console.warn("Failed to generate direct PDF, using browser print:", err);
       window.print();
@@ -346,7 +338,6 @@ export default function SalarySlipModal({
       }
 
       let finalMode: SalarySlipWhatsAppStatus["mode"] = "template";
-      let docNote = "";
 
       if (alsoSendDocument) {
         setSendingStep("Uploading & attaching direct PDF file to WhatsApp...");
@@ -364,7 +355,6 @@ export default function SalarySlipModal({
           );
           if (docRes.success) {
             finalMode = "template+document";
-            docNote = " + Direct PDF attached";
           }
         }
       }
@@ -380,11 +370,7 @@ export default function SalarySlipModal({
       saveSalarySlipWhatsAppStatus(empCode, slipMonth, slipYear, successRecord);
       setLastSendStatus(successRecord);
       setPdfReadyBanner(false);
-      setWhatsappFeedback({
-        type: "success",
-        text: `Salary slip sent to ${empName} (+${formattedPhone}) via '${waConfig.templateName}'${docNote}!`,
-        messageId: sendRes.messageId,
-      });
+      setWhatsappFeedback(null);
       onToast?.(`✓ Salary Slip sent via WhatsApp to ${empName} (+${formattedPhone})`);
     } catch (err: any) {
       setWhatsappFeedback({
@@ -447,11 +433,7 @@ export default function SalarySlipModal({
         saveSalarySlipWhatsAppStatus(empCode, slipMonth, slipYear, successRecord);
         setLastSendStatus(successRecord);
         setPdfReadyBanner(false);
-        setWhatsappFeedback({
-          type: "success",
-          text: `PDF file (${fileName}) sent directly to ${empName} (+${formattedPhone}) on WhatsApp!`,
-          messageId: docRes.messageId,
-        });
+        setWhatsappFeedback(null);
         onToast?.(`✓ Salary Slip PDF sent directly to ${empName} on WhatsApp`);
       } else {
         const failRecord: SalarySlipWhatsAppStatus = {
@@ -477,25 +459,6 @@ export default function SalarySlipModal({
       setSendingWhatsApp(false);
       setSendingStep("");
     }
-  };
-
-  const handleSaveApiConfig = () => {
-    const saved = saveWhatsAppConfig(waConfig);
-    setWaConfig(saved);
-    setShowApiSettings(false);
-    setWhatsappFeedback({
-      type: "info",
-      text: "WhatsApp API credentials saved for this browser.",
-    });
-  };
-
-  const handleResetApiConfig = () => {
-    const defaults = resetWhatsAppConfig();
-    setWaConfig(defaults);
-    setWhatsappFeedback({
-      type: "info",
-      text: "WhatsApp API credentials restored to school defaults.",
-    });
   };
 
   const formattedPreviewPhone = formatWhatsAppPhone(whatsappPhone);
@@ -624,12 +587,12 @@ export default function SalarySlipModal({
                 fontWeight: 700,
                 display: "flex",
                 alignItems: "center",
-                gap: "6px",
+                gap: "7px",
                 cursor: "pointer",
                 boxShadow: "0 2px 4px rgba(22, 163, 74, 0.25)",
               }}
             >
-              <MessageCircle size={15} /> Send via WhatsApp
+              <WhatsAppLogo size={17} /> Send via WhatsApp
             </button>
 
             <button
@@ -725,57 +688,6 @@ export default function SalarySlipModal({
               gap: "12px",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <MessageCircle size={18} color="#15803d" />
-                <div>
-                  <div style={{ fontSize: "14px", fontWeight: 800, color: "#14532d" }}>
-                    Send Salary Slip PDF via WhatsApp Cloud API
-                  </div>
-                  <div style={{ fontSize: "11px", color: "#166534" }}>
-                    Template: <b>{waConfig.templateName}</b> • {empName} ({slipMonth} {slipYear}) • Net: ₹{netSalary.toLocaleString("en-IN")}
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <button
-                  type="button"
-                  onClick={() => setShowApiSettings((prev) => !prev)}
-                  style={{
-                    padding: "5px 10px",
-                    borderRadius: "6px",
-                    border: "1px solid #86efac",
-                    background: "#fff",
-                    color: "#166534",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px",
-                    cursor: "pointer",
-                  }}
-                >
-                  <Settings size={13} /> {showApiSettings ? "Hide API Settings" : "API Settings"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowWhatsAppPanel(false)}
-                  title="Collapse WhatsApp panel"
-                  style={{
-                    padding: "5px",
-                    borderRadius: "6px",
-                    border: "1px solid #86efac",
-                    background: "#fff",
-                    color: "#166534",
-                    cursor: "pointer",
-                  }}
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-
             {/* Phone + Optional Link Row */}
             <div
               style={{
@@ -933,117 +845,8 @@ export default function SalarySlipModal({
               </div>
             </div>
 
-            {/* Editable Meta WhatsApp Cloud API Settings */}
-            {showApiSettings && (
-              <div
-                style={{
-                  background: "#fff",
-                  border: "1px solid #bbf7d0",
-                  borderRadius: "8px",
-                  padding: "12px",
-                  display: "grid",
-                  gap: "10px",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span style={{ fontSize: "12px", fontWeight: 800, color: "#0f3661" }}>
-                    Meta WhatsApp Cloud API Credentials
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleResetApiConfig}
-                    style={{
-                      border: "none",
-                      background: "transparent",
-                      color: "#64748b",
-                      fontSize: "11px",
-                      fontWeight: 600,
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <RotateCcw size={12} /> Reset Defaults
-                  </button>
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
-                  <div>
-                    <label style={{ display: "block", fontSize: "10px", fontWeight: 700, color: "#475569" }}>
-                      Phone Number ID
-                    </label>
-                    <input
-                      type="text"
-                      value={waConfig.phoneNumberId}
-                      onChange={(e) => setWaConfig({ ...waConfig, phoneNumberId: e.target.value })}
-                      style={{ width: "100%", padding: "6px 8px", borderRadius: "5px", border: "1px solid #cbd5e1", fontSize: "12px", boxSizing: "border-box" }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: "block", fontSize: "10px", fontWeight: 700, color: "#475569" }}>
-                      Template Name
-                    </label>
-                    <input
-                      type="text"
-                      value={waConfig.templateName}
-                      onChange={(e) => setWaConfig({ ...waConfig, templateName: e.target.value })}
-                      style={{ width: "100%", padding: "6px 8px", borderRadius: "5px", border: "1px solid #cbd5e1", fontSize: "12px", boxSizing: "border-box" }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: "block", fontSize: "10px", fontWeight: 700, color: "#475569" }}>
-                      API Version / Lang
-                    </label>
-                    <div style={{ display: "flex", gap: "6px" }}>
-                      <input
-                        type="text"
-                        value={waConfig.apiVersion}
-                        onChange={(e) => setWaConfig({ ...waConfig, apiVersion: e.target.value })}
-                        style={{ width: "55%", padding: "6px 8px", borderRadius: "5px", border: "1px solid #cbd5e1", fontSize: "12px", boxSizing: "border-box" }}
-                      />
-                      <input
-                        type="text"
-                        value={waConfig.templateLang}
-                        onChange={(e) => setWaConfig({ ...waConfig, templateLang: e.target.value })}
-                        style={{ width: "45%", padding: "6px 8px", borderRadius: "5px", border: "1px solid #cbd5e1", fontSize: "12px", boxSizing: "border-box" }}
-                      />
-                    </div>
-                  </div>
-                </div>
-                <div>
-                  <label style={{ display: "block", fontSize: "10px", fontWeight: 700, color: "#475569" }}>
-                    Meta Access Token
-                  </label>
-                  <input
-                    type="password"
-                    value={waConfig.accessToken}
-                    onChange={(e) => setWaConfig({ ...waConfig, accessToken: e.target.value })}
-                    style={{ width: "100%", padding: "6px 8px", borderRadius: "5px", border: "1px solid #cbd5e1", fontSize: "12px", boxSizing: "border-box" }}
-                  />
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button
-                    type="button"
-                    onClick={handleSaveApiConfig}
-                    style={{
-                      padding: "6px 14px",
-                      borderRadius: "6px",
-                      border: "none",
-                      background: "#0f3661",
-                      color: "#fff",
-                      fontSize: "12px",
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Save API Settings
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Status / Feedback Message */}
-            {whatsappFeedback && (
+            {/* Error Message (only shown if sending fails) */}
+            {whatsappFeedback && whatsappFeedback.type === "error" && (
               <div
                 style={{
                   padding: "8px 12px",
@@ -1053,40 +856,13 @@ export default function SalarySlipModal({
                   display: "flex",
                   alignItems: "center",
                   gap: "8px",
-                  background:
-                    whatsappFeedback.type === "success"
-                      ? "#dcfce7"
-                      : whatsappFeedback.type === "error"
-                      ? "#fee2e2"
-                      : "#e0f2fe",
-                  color:
-                    whatsappFeedback.type === "success"
-                      ? "#166534"
-                      : whatsappFeedback.type === "error"
-                      ? "#b91c1c"
-                      : "#0369a1",
-                  border: `1px solid ${
-                    whatsappFeedback.type === "success"
-                      ? "#86efac"
-                      : whatsappFeedback.type === "error"
-                      ? "#fca5a5"
-                      : "#bae6fd"
-                  }`,
+                  background: "#fee2e2",
+                  color: "#b91c1c",
+                  border: "1px solid #fca5a5",
                 }}
               >
-                {whatsappFeedback.type === "success" ? (
-                  <CheckCircle2 size={15} />
-                ) : (
-                  <AlertCircle size={15} />
-                )}
-                <span>
-                  {whatsappFeedback.text}
-                  {whatsappFeedback.messageId && (
-                    <span style={{ opacity: 0.8, marginLeft: "6px", fontSize: "11px" }}>
-                      (ID: {whatsappFeedback.messageId})
-                    </span>
-                  )}
-                </span>
+                <AlertCircle size={15} />
+                <span>{whatsappFeedback.text}</span>
               </div>
             )}
           </div>

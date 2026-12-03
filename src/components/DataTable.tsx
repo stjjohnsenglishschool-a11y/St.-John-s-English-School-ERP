@@ -5,13 +5,13 @@ import {
   Download,
   Edit3,
   Eye,
-  MessageCircle,
   Paperclip,
   Printer,
   RefreshCw,
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { WhatsAppLogo } from "./WhatsAppLogo";
 import { modules, moduleName, label } from "../modules";
 import { formatImageUrl, handleImageError } from "../lib/imageUtils";
 
@@ -629,23 +629,14 @@ export default function DataTable({
                       {!isStaffOrTeacher && (
                         <button
                           onClick={() => printSlip(r, true)}
-                          title="Generate PDF & Send Salary Payslip via WhatsApp"
+                          title="Send Salary Payslip via WhatsApp"
                           style={{
-                            color: "#15803d",
                             background: "#f0fdf4",
-                            border: "1px solid #bbf7d0",
-                            padding: "3px 8px",
-                            borderRadius: "5px",
-                            display: "flex",
-                            alignItems: "center",
-                            gap: "4px",
-                            fontSize: "11px",
-                            fontWeight: 700,
-                            cursor: "pointer",
+                            borderColor: "#86efac",
+                            padding: 0,
                           }}
                         >
-                          <MessageCircle size={13} color="#16a34a" />
-                          <span>WhatsApp</span>
+                          <WhatsAppLogo size={22} />
                         </button>
                       )}
                     </>
