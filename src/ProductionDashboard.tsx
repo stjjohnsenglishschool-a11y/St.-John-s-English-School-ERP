@@ -24,6 +24,7 @@ import {
   IdCard,
 } from 'lucide-react'
 import { supabase } from './lib/supabase'
+import { isInactiveOrExitedEmployee, isInactiveOrExitedStudent } from './lib/statusRules'
 import { moduleName, modules } from './modules'
 import { getCurrentAcademicYear } from './lib/academicYear'
 
@@ -97,8 +98,8 @@ function getInitialStats(): Stats {
     const notList: any[] = rawNot ? JSON.parse(rawNot) : []
     const todayStr = new Date().toISOString().slice(0, 10)
 
-    const activeStudents = studentsList.filter((s) => s.is_active !== false && String(s.student_status || '').toLowerCase() !== 'inactive' && String(s.student_status || '').toLowerCase() !== 'left')
-    const activeEmployees = employeesList.filter((e) => e.is_active !== false && String(e.employment_status || '').toLowerCase() !== 'inactive' && String(e.employment_status || '').toLowerCase() !== 'resigned' && String(e.employment_status || '').toLowerCase() !== 'retired')
+    const activeStudents = studentsList.filter((s) => !isInactiveOrExitedStudent(s))
+    const activeEmployees = employeesList.filter((e) => !isInactiveOrExitedEmployee(e))
     const teachers = activeEmployees.filter((e) => {
       const cat = String(e.employee_category || '').toLowerCase()
       return cat.includes('teach') || cat.includes('faculty')
@@ -208,8 +209,7 @@ export default function ProductionDashboard({
       ] = await Promise.all([
         client
           .from('student_master')
-          .select('*', { count: 'exact', head: true })
-          .eq('is_active', true),
+          .select('is_active,student_status'),
         client
           .from('employee_master')
           .select('is_active,employment_status,employee_category'),
@@ -245,15 +245,8 @@ export default function ProductionDashboard({
           .limit(8),
       ])
 
-      const activeEmpList = (employees.data || []).filter(
-        (e) =>
-          e.is_active !== false &&
-          e.employment_status !== 'Inactive' &&
-          e.employment_status !== 'Resigned' &&
-          e.employment_status !== 'Retired' &&
-          e.employment_status !== 'Left' &&
-          e.employment_status !== 'Suspended'
-      )
+      const activeStudentsList = (students.data || []).filter((s) => !isInactiveOrExitedStudent(s))
+      const activeEmpList = (employees.data || []).filter((e) => !isInactiveOrExitedEmployee(e))
       const teacherCount = activeEmpList.filter((e) => String(e.employee_category || '').includes('Teach')).length
       const staffCount = activeEmpList.filter((e) => !String(e.employee_category || '').includes('Teach')).length
 
@@ -272,7 +265,7 @@ export default function ProductionDashboard({
       )
 
       setStats({
-        students: students.count ?? 0,
+        students: activeStudentsList.length,
         employees: activeEmpList.length,
         teachers: teacherCount,
         staff: staffCount,

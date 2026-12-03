@@ -13,6 +13,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { logActivity, supabase } from "../lib/supabase";
+import { isInactiveOrExitedStudent } from "../lib/statusRules";
 
 interface StudentRecord {
   student_id: string;
@@ -92,16 +93,18 @@ export default function StudentAttendanceStudio({
     if (!supabase) return;
     setLoading(true);
     try {
-      // 1. Get active students for class
+      // 1. Get active students for class (excluding Left / TC Issued / Inactive / Alumni)
       const { data: studentList, error: studErr } = await supabase
         .from("student_master")
-        .select("student_id,admission_no,full_name,class_name,section,roll_no")
+        .select("student_id,admission_no,full_name,class_name,section,roll_no,student_status,is_active")
         .eq("class_name", selectedClass)
         .order("roll_no", { ascending: true });
 
       if (studErr) throw studErr;
 
-      const loadedStudents: StudentRecord[] = studentList || [];
+      const loadedStudents: StudentRecord[] = (studentList || []).filter(
+        (st) => !isInactiveOrExitedStudent(st)
+      );
       setStudents(loadedStudents);
 
       // 2. Check if attendance already marked for this date and class

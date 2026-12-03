@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { isInactiveOrExitedEmployee, isInactiveOrExitedStudent } from './statusRules'
 
 const FALLBACK_SUPABASE_URL = 'https://dbliogptcikqyzkbqnus.supabase.co'
 const FALLBACK_SUPABASE_ANON_KEY =
@@ -188,6 +189,13 @@ export const TABLE_KNOWN_COLUMNS: Record<string, string[]> = {
     'ledger_id', 'user_id', 'emp_id', 'employee_name', 'transaction_date', 'entry_date',
     'type', 'transaction_type', 'amount', 'credit', 'debit', 'balance_after', 'balance',
     'reference_id', 'reference_no', 'remarks', 'academic_year', 'created_at', 'updated_at'
+  ],
+  salary_increment: [
+    'increment_id', 'emp_id', 'emp_code', 'employee_name', 'department', 'designation',
+    'academic_year', 'previous_basic_salary', 'increment_type', 'increment_value',
+    'increment_amount', 'increment_percentage', 'new_basic_salary', 'effective_date',
+    'appraisal_cycle', 'new_designation', 'status', 'approved_by', 'remarks',
+    'applied_to_master', 'applied_at', 'created_at', 'updated_at'
   ]
 }
 
@@ -561,16 +569,18 @@ export async function saveSupabaseRecord(
     // Ensure payload has no synthetic _docId / _id columns that don't exist in Supabase Postgres schema
     const record = sanitizePayload(rawRecord, tableName)
 
-    // Sync employment_status and is_active strictly for employee_master
+    // Sync employment_status and is_active strictly for employee_master (includes Terminated)
     if (tableName === 'employee_master') {
-      const statusStr = String(record.employment_status || 'Active')
-      const isInactive =
-        statusStr === 'Inactive' ||
-        statusStr === 'Resigned' ||
-        statusStr === 'Retired' ||
-        statusStr === 'Left' ||
-        statusStr === 'Suspended'
+      const statusStr = String(record.employment_status || 'Active').trim()
+      const isInactive = isInactiveOrExitedEmployee({ employment_status: statusStr })
       record.employment_status = statusStr
+      record.is_active = !isInactive
+    }
+    // Sync student_status and is_active strictly for student_master
+    if (tableName === 'student_master' && record.student_status !== undefined) {
+      const statusStr = String(record.student_status || 'Active').trim()
+      const isInactive = isInactiveOrExitedStudent({ student_status: statusStr })
+      record.student_status = statusStr
       record.is_active = !isInactive
     }
     record.updated_at = new Date().toISOString()
@@ -715,6 +725,24 @@ export async function saveSupabaseRecord(
         if (upsertRes.error) resError = upsertRes.error.message
         else resData = upsertRes.data?.[0]
       }
+    } else if (tableName === 'employee_master' && record.emp_id && isUUID(record.emp_id)) {
+      const updateRes = await resilientUpdate(tableName, record, 'emp_id', record.emp_id)
+      if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
+        resData = updateRes.data[0]
+      } else {
+        const upsertRes = await resilientUpsert(tableName, [record])
+        if (upsertRes.error) resError = upsertRes.error.message
+        else resData = upsertRes.data?.[0]
+      }
+    } else if (tableName === 'salary_increment' && record.increment_id && isUUID(record.increment_id)) {
+      const updateRes = await resilientUpdate(tableName, record, 'increment_id', record.increment_id)
+      if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
+        resData = updateRes.data[0]
+      } else {
+        const upsertRes = await resilientUpsert(tableName, [record])
+        if (upsertRes.error) resError = upsertRes.error.message
+        else resData = upsertRes.data?.[0]
+      }
     } else if (tableName === 'student_master' && record.admission_no) {
       const updateRes = await resilientUpdate(tableName, record, 'admission_no', record.admission_no)
       if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
@@ -820,6 +848,7 @@ export async function deleteSupabaseRecord(
                 item.card_id,
                 item.attendance_id,
                 item.doc_id,
+                item.increment_id,
                 item.code,
                 item[matchField],
               ].map((v) => String(v || '').trim())
@@ -853,6 +882,7 @@ export async function deleteSupabaseRecord(
       'card_id',
       'attendance_id',
       'doc_id',
+      'increment_id',
       'notice_id',
       'assignment_id',
       'user_id',

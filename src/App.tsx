@@ -43,6 +43,7 @@ import LetterPrintModal from "./components/LetterPrintModal";
 import StudentMasterStudio from "./components/StudentMasterStudio";
 import EmployeeMasterStudio from "./components/EmployeeMasterStudio";
 import EmployeeExitStudio from "./components/employee-studio/EmployeeExitStudio";
+import SalaryIncrementStudio from "./components/employee-studio/SalaryIncrementStudio";
 import ReportsStudio from "./components/reports/ReportsStudio";
 import BooksVendorStudio from "./components/books-vendor/BooksVendorStudio";
 import CsvImportModal from "./components/CsvImportModal";
@@ -232,9 +233,11 @@ function App() {
       userRole === "principal" ||
       userRole === "hr" ||
       set.has("employee_master") ||
-      set.has("leave_application")
+      set.has("leave_application") ||
+      set.has("salary_slip")
     ) {
       set.add("employee_exit");
+      set.add("salary_increment");
     }
     return set;
   }, [currentUser, isUserAdmin, userRole]);
@@ -421,7 +424,7 @@ function App() {
 
   // Realtime updates on active table via Firebase Firestore
   useEffect(() => {
-    if (!mod || ["books_vendor", "employee_exit", "reports_analytics"].includes(active)) return;
+    if (!mod || ["books_vendor", "employee_exit", "salary_increment", "reports_analytics"].includes(active)) return;
     const unsub = subscribeToCollection(mod.table, (items) => {
       let rowsData = items || [];
       if (mod.table === "user_master" && rowsData) {
@@ -488,6 +491,7 @@ function App() {
         "offer_letter",
         "employee_document",
         "salary_slip",
+        "salary_increment",
         "employee_attendance",
       ];
       if (personalTables.includes(mod.table)) {
@@ -1123,6 +1127,8 @@ function App() {
           />
         ) : active === "employee_exit" ? (
           <EmployeeExitStudio setToast={setToast} />
+        ) : active === "salary_increment" ? (
+          <SalaryIncrementStudio setToast={setToast} currentUser={currentUser} />
         ) : active === "reports_analytics" ? (
           <ReportsStudio setToast={setToast} onNavigate={choose} />
         ) : active === "books_vendor" ? (

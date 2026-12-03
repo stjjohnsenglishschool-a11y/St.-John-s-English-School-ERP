@@ -32,6 +32,16 @@
  */
 
 import { supabase } from "./supabase";
+import { isInactiveOrExitedEmployee } from "./statusRules";
+
+export {
+  EXITED_EMPLOYEE_STATUSES,
+  EXITED_STUDENT_STATUSES,
+  isInactiveOrExitedEmployee,
+  getEmployeeLastWorkingDate,
+  isEmployeeEligibleForAttendance,
+  isInactiveOrExitedStudent,
+} from "./statusRules";
 
 export interface LeaveSession {
   sessionName: string;
@@ -136,18 +146,6 @@ export interface ProbationStatus {
   probationEndDate: string;
   isEligibleForPL: boolean;
   plEntitledMonths: number;
-}
-
-/**
- * Calculates eligibility and monthly PL credit:
- * - Completed < 6 months: Probationary, 0 PL.
- * - Completed >= 6 months: Permanent, 1 PL credited for each eligible month in the session.
- */
-export function isInactiveOrExitedEmployee(employee: Record<string, any>): boolean {
-  if (!employee) return false;
-  if (employee.is_active === false) return true;
-  const status = String(employee.employment_status || "").trim().toLowerCase();
-  return ["terminated", "inactive", "resigned", "retired", "left", "suspended"].includes(status);
 }
 
 export function isPrincipalEmployee(employee: Record<string, any>, fullName?: string): boolean {

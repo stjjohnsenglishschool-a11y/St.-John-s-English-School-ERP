@@ -1,4 +1,5 @@
 import { saveBatchDocuments } from '../supabase'
+import { isInactiveOrExitedEmployee } from '../statusRules'
 import {
   STAFF_GOOGLE_SHEET_ID,
   STAFF_GOOGLE_SHEET_TAB_NAME,
@@ -172,7 +173,7 @@ export function normalizeStaffRowOrObject(item: any, index: number, headers?: st
     const addr = getVal('currentaddress', 'address') || item[21] || ''
     const ay = getVal('academicyear', 'year') || item[22] || '2026-27'
 
-    const isInactive = ['inactive', 'resigned', 'retired', 'left', 'false'].includes(String(status).toLowerCase())
+    const isInactive = isInactiveOrExitedEmployee({ employment_status: String(status) }) || String(status).toLowerCase() === 'false'
 
     return {
       emp_id: String(code),
@@ -244,7 +245,7 @@ export function normalizeStaffRowOrObject(item: any, index: number, headers?: st
   const addr = getProp('current_address', 'Current Address', 'address') || ''
   const ay = getProp('academic_year', 'Academic Year') || '2026-27'
 
-  const isInactive = ['inactive', 'resigned', 'retired', 'left', 'false'].includes(String(status).toLowerCase())
+  const isInactive = isInactiveOrExitedEmployee({ employment_status: String(status) }) || String(status).toLowerCase() === 'false'
 
   return {
     emp_id: String(code),

@@ -11,6 +11,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { logActivity, supabase } from "../lib/supabase";
+import { isEmployeeEligibleForAttendance } from "../lib/statusRules";
 
 interface EmployeeRecord {
   emp_id: string;
@@ -20,6 +21,11 @@ interface EmployeeRecord {
   department?: string;
   designation?: string;
   employee_category?: string;
+  employment_status?: string;
+  is_active?: boolean;
+  date_of_joining?: string;
+  date_of_leaving?: string;
+  document_url?: string;
 }
 
 interface EmpAttendanceEntry {
@@ -87,16 +93,11 @@ export default function EmployeeAttendanceStudio({
     if (!supabase) return;
     setLoading(true);
     try {
-      // 1. Get employees
+      // 1. Get employees and filter out all Terminated / Resigned / Inactive / Left / Retired / Suspended
+      //    plus Notice Period staff past their Last Working Date or staff not yet joined on selectedDate.
       let query = supabase
         .from("employee_master")
-        .select("emp_id,emp_code,first_name,last_name,department,designation,employee_category,employment_status")
-        .eq("is_active", true)
-        .neq("employment_status", "Inactive")
-        .neq("employment_status", "Resigned")
-        .neq("employment_status", "Retired")
-        .neq("employment_status", "Left")
-        .neq("employment_status", "Suspended")
+        .select("emp_id,emp_code,first_name,last_name,department,designation,employee_category,employment_status,is_active,date_of_joining,date_of_leaving,document_url")
         .order("emp_code", { ascending: true });
 
       if (selectedDept !== "All") {
@@ -106,7 +107,9 @@ export default function EmployeeAttendanceStudio({
       const { data: empList, error: empErr } = await query;
       if (empErr) throw empErr;
 
-      const loadedEmployees: EmployeeRecord[] = empList || [];
+      const loadedEmployees: EmployeeRecord[] = (empList || []).filter((emp) =>
+        isEmployeeEligibleForAttendance(emp, selectedDate)
+      );
 
       // 2. Fetch existing attendance for this date
       const { data: existingAttendance } = await supabase
@@ -179,6 +182,15 @@ export default function EmployeeAttendanceStudio({
             loadBatchData();
           } else {
             loadHistory();
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "employee_master" },
+        () => {
+          if (activeTab === "marker") {
+            loadBatchData();
           }
         }
       )

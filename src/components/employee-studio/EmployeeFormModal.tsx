@@ -1,7 +1,8 @@
-import React from 'react'
-import { User, Upload, X, FileText, DollarSign } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { User, Upload, X, FileText, DollarSign, TrendingUp } from 'lucide-react'
+import { supabase } from '../../lib/supabase'
 import { formatImageUrl, handleImageError } from '../../lib/imageUtils'
-import { getEmployeeProbationStatus } from '../../lib/leaveSalaryRules'
+import { getEmployeeProbationStatus, isInactiveOrExitedEmployee } from '../../lib/leaveSalaryRules'
 import { ACADEMIC_YEAR_OPTIONS, CURRENT_ACADEMIC_YEAR } from '../../lib/academicYear'
 import { STAFF_GOOGLE_DRIVE_FOLDER_NAME } from '../../lib/googleDriveSheets'
 import { addDaysToIsoDate, packEmployeeDocumentField, parseEmployeeDocumentField } from '../../lib/employeeExitUtils'
@@ -107,6 +108,42 @@ export default function EmployeeFormModal({
   handleDocUpload,
   uploadingDoc,
 }: EmployeeFormModalProps) {
+  const [incrementHistory, setIncrementHistory] = useState<Array<Record<string, any>>>([])
+
+  useEffect(() => {
+    if (!modalMode || activeTab !== 'salary' || !supabase) {
+      return
+    }
+    const empId = formState.emp_id
+    const empCode = formState.emp_code
+    if (!empId && !empCode) {
+      setIncrementHistory([])
+      return
+    }
+    let cancelled = false
+    const loadHistory = async () => {
+      try {
+        const query = supabase!
+          .from('salary_increment')
+          .select('*')
+          .order('effective_date', { ascending: false })
+          .limit(20)
+        const { data, error } = empId
+          ? await query.eq('emp_id', empId)
+          : await query.eq('emp_code', empCode)
+        if (!cancelled && !error && Array.isArray(data)) {
+          setIncrementHistory(data)
+        }
+      } catch {
+        // Ignore if salary_increment table is not yet initialized
+      }
+    }
+    void loadHistory()
+    return () => {
+      cancelled = true
+    }
+  }, [modalMode, activeTab, formState.emp_id, formState.emp_code])
+
   if (!modalMode) return null
 
   return (
@@ -604,7 +641,7 @@ export default function EmployeeFormModal({
                     for (const emp of employees) {
                       const empKey = String(emp.emp_code || emp.emp_id || '').toLowerCase()
                       if (currentEmpKey && empKey === currentEmpKey) continue
-                      if (emp.is_active === false) continue
+                      if (isInactiveOrExitedEmployee(emp)) continue
                       const roleText = `${emp.designation || ''} ${emp.employee_category || ''} ${emp.department || ''}`
                       if (!managerRolesPattern.test(roleText)) continue
                       const fullName = `${emp.first_name || ''} ${emp.middle_name || ''} ${emp.last_name || ''}`.replace(/\s+/g, ' ').trim()
@@ -957,10 +994,68 @@ export default function EmployeeFormModal({
                   <b>Payroll Auto-Calculation Available</b>
                   <p>
                     When generating monthly salary slips from Finance, HRA, DA, PF and TDS
-                    deductions are calculated on top of this basic salary figure.
+                    deductions are calculated on top of this basic salary figure. Salary increments
+                    granted under <b>HR &rarr; Salary Increment</b> automatically update this figure.
                   </p>
                 </div>
               </div>
+
+              {incrementHistory.length > 0 && (
+                <div
+                  style={{
+                    marginTop: '16px',
+                    border: '1px solid #dbeafe',
+                    borderRadius: '10px',
+                    background: '#f8fbff',
+                    padding: '12px 14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '12px',
+                      fontWeight: 800,
+                      color: '#1e3a8a',
+                      marginBottom: '8px',
+                    }}
+                  >
+                    <TrendingUp size={15} />
+                    <span>Applied Salary Increment History ({incrementHistory.length})</span>
+                  </div>
+                  <div style={{ overflowX: 'auto' }}>
+                    <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
+                      <thead>
+                        <tr style={{ textAlign: 'left', color: '#475569', borderBottom: '1px solid #cbd5e1' }}>
+                          <th style={{ padding: '6px' }}>Effective Date</th>
+                          <th style={{ padding: '6px' }}>Cycle</th>
+                          <th style={{ padding: '6px' }}>Previous</th>
+                          <th style={{ padding: '6px' }}>Increment</th>
+                          <th style={{ padding: '6px' }}>Revised Basic</th>
+                          <th style={{ padding: '6px' }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {incrementHistory.map((inc) => (
+                          <tr key={inc.increment_id || inc.effective_date} style={{ borderBottom: '1px solid #e2e8f0' }}>
+                            <td style={{ padding: '6px' }}>{inc.effective_date}</td>
+                            <td style={{ padding: '6px' }}>{inc.appraisal_cycle || 'Annual Appraisal'}</td>
+                            <td style={{ padding: '6px' }}>₹{Number(inc.previous_basic_salary || 0).toLocaleString('en-IN')}</td>
+                            <td style={{ padding: '6px', color: '#047857', fontWeight: 700 }}>
+                              +₹{Number(inc.increment_amount || 0).toLocaleString('en-IN')} ({inc.increment_percentage || 0}%)
+                            </td>
+                            <td style={{ padding: '6px', fontWeight: 800, color: '#0f172a' }}>
+                              ₹{Number(inc.new_basic_salary || 0).toLocaleString('en-IN')}
+                            </td>
+                            <td style={{ padding: '6px' }}>{inc.status}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

@@ -19,6 +19,7 @@ import {
   uploadToSupabaseStorage,
   resilientUpsert,
 } from './lib/supabase'
+import { isInactiveOrExitedEmployee, isInactiveOrExitedStudent } from './lib/statusRules'
 import {
   DEFAULT_SIGNATORY_SVG,
 } from './lib/signatureData'
@@ -111,9 +112,8 @@ export default function IDCardStudio({
         supabase
           .from('student_master')
           .select(
-            'student_id,admission_no,roll_no,full_name,date_of_birth,mobile_primary,class_name,student_photo_url,father_name,father_mobile,father_whatsapp,mother_name,mother_mobile,mother_whatsapp,emergency_contact_name,emergency_contact_phone,document_url'
+            'student_id,admission_no,roll_no,full_name,date_of_birth,mobile_primary,class_name,student_photo_url,father_name,father_mobile,father_whatsapp,mother_name,mother_mobile,mother_whatsapp,emergency_contact_name,emergency_contact_phone,document_url,student_status,is_active'
           )
-          .eq('is_active', true)
           .order('full_name'),
         supabase.from('escort_card').select('*'),
       ]).then(([studentsRes, escortRes]) => {
@@ -141,7 +141,9 @@ export default function IDCardStudio({
           if (cached) localMasterList = JSON.parse(cached)
         } catch {}
 
-        const list: Person[] = (studentsRes.data || []).map((s) => {
+        const list: Person[] = (studentsRes.data || [])
+          .filter((s) => !isInactiveOrExitedStudent(s))
+          .map((s) => {
           const extra =
             allExtra[s.student_id] || allExtra[s.admission_no] || allExtra[s.full_name] || {}
 
@@ -258,20 +260,16 @@ export default function IDCardStudio({
       supabase
         .from('employee_master')
         .select(
-          'emp_id,emp_code,first_name,last_name,designation,department,mobile_primary,employee_photo_url,employment_status'
+          'emp_id,emp_code,first_name,last_name,designation,department,mobile_primary,employee_photo_url,employment_status,is_active'
         )
-        .eq('is_active', true)
-        .neq('employment_status', 'Inactive')
-        .neq('employment_status', 'Resigned')
-        .neq('employment_status', 'Retired')
-        .neq('employment_status', 'Left')
-        .neq('employment_status', 'Suspended')
         .order('first_name')
         .then(({ data, error }) => {
           if (error) {
             setToast(error.message)
           } else {
-            const list: Person[] = (data || []).map((e) => ({
+            const list: Person[] = (data || [])
+              .filter((e) => !isInactiveOrExitedEmployee(e))
+              .map((e) => ({
               id: e.emp_id,
               code: e.emp_code,
               fullName: `${e.first_name || ''} ${e.last_name || ''}`.trim(),

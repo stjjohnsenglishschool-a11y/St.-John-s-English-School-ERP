@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { modules, moduleName } from "../modules";
 import { getCurrentAcademicYear } from "../lib/academicYear";
 import { normalizeUserModules, DEFAULT_INCOME_HEADS, supabase } from "../lib/supabase";
-import { validateLeaveApplicationRule } from "../lib/leaveSalaryRules";
+import { validateLeaveApplicationRule, isInactiveOrExitedEmployee } from "../lib/leaveSalaryRules";
 import FeeCollectionModal from "./FeeCollectionModal";
 import FormField from "./FormField";
 
@@ -415,7 +415,7 @@ export default function RecordModal({
 
           const slipMonthIdx = parseMonthIdx(monthStr);
 
-          if ((empStatus === "Resigned" || empStatus === "Terminated" || empStatus === "Inactive") && lastWorking) {
+          if (isInactiveOrExitedEmployee(record) && lastWorking) {
             const [lYear, lMonth, lDay] = lastWorking.split("-").map(Number);
             if (lYear && lMonth && lDay) {
               const totalDays = new Date(yearNum, slipMonthIdx, 0).getDate() || 30;

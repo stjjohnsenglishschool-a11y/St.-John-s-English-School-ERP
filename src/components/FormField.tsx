@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { fetchCollectionData, uploadToFirebaseStorage, normalizeUserModules } from "../lib/supabase";
+import { isInactiveOrExitedEmployee, isInactiveOrExitedStudent } from "../lib/statusRules";
 import { ALL_SUBMENU_MODULES, Field, moduleName } from "../modules";
 import { formatImageUrl } from "../lib/imageUtils";
 
@@ -62,24 +63,23 @@ export default function FormField({
   }, [field]);
 
   const filteredRelationOptions = useMemo(() => {
-    if (field.type !== "relation" || field.reference?.table !== "employee_master" || showResigned) {
+    if (field.type !== "relation" || showResigned) {
       return relationOptions;
     }
-    return relationOptions.filter((opt) => {
-      const isSel = String(opt[field.reference!.value]) === String(value);
-      if (isSel) return true;
-      const status = String(opt.employment_status || "");
-      const isActive = opt.is_active !== false;
-      return (
-        isActive &&
-        status !== "Inactive" &&
-        status !== "Resigned" &&
-        status !== "Terminated" &&
-        status !== "Retired" &&
-        status !== "Left"
-      );
-    });
-  }, [relationOptions, field, showResigned, value]);
+    if (field.reference?.table === "employee_master") {
+      return relationOptions.filter((opt) => {
+        const isSel = String(opt[field.reference!.value]) === String(value);
+        return isSel || !isInactiveOrExitedEmployee(opt);
+      });
+    }
+    if (field.reference?.table === "student_master" && tableName !== "fees_collection") {
+      return relationOptions.filter((opt) => {
+        const isSel = String(opt[field.reference!.value]) === String(value);
+        return isSel || !isInactiveOrExitedStudent(opt);
+      });
+    }
+    return relationOptions;
+  }, [relationOptions, field, showResigned, value, tableName]);
 
   const isUrlOrFileField =
     field.key.endsWith("_url") ||

@@ -90,6 +90,7 @@ export const ALL_SUBMENU_MODULES = [
   { key: 'leave_application', label: 'Leave Application', group: 'HR' },
   { key: 'leave_balance', label: 'Leave Balance', group: 'HR' },
   { key: 'leave_ledger', label: 'Leave Ledger', group: 'HR' },
+  { key: 'salary_increment', label: 'Salary Increment', group: 'HR' },
   { key: 'employee_exit', label: 'Exit & Notice Period', group: 'HR' },
   { key: 'warning_letter', label: 'Warning Letters', group: 'HR' },
   { key: 'offer_letter', label: 'Offer Letters', group: 'HR' },
@@ -805,6 +806,34 @@ export const modules: Record<string, Module> = {
     ],
     columns: ['employee_name', 'employee_designation', 'doc_type', 'is_verified', 'created_at'],
   },
+  'salary_increment': {
+    title: 'salary_increment',
+    group: 'HR',
+    table: 'salary_increment',
+    primaryKey: 'increment_id',
+    description: 'Staff salary appraisal, increment revision history and automatic Employee Master salary update',
+    fields: [
+      rel('emp_id', 'Employee', 'employee_master', 'emp_id', 'emp_code', true),
+      f('emp_code', 'Employee code'),
+      f('employee_name', 'Employee name', 'text', true),
+      f('department', 'Department'),
+      f('designation', 'Current designation'),
+      f('academic_year', 'Academic year', 'select', false, ACADEMIC_YEAR_OPTIONS),
+      f('previous_basic_salary', 'Previous basic salary', 'number', true),
+      f('increment_type', 'Increment basis', 'select', true, ['Amount', 'Percentage']),
+      f('increment_value', 'Increment value', 'number', true),
+      f('increment_amount', 'Increment amount (₹)', 'number'),
+      f('increment_percentage', 'Increment (%)', 'number'),
+      f('new_basic_salary', 'New basic salary (₹)', 'number', true),
+      f('effective_date', 'Effective date', 'date', true),
+      f('appraisal_cycle', 'Appraisal cycle', 'select', false, ['Annual Appraisal', 'Mid-Year Review', 'Confirmation Increment', 'Promotion Revision', 'Special Merit']),
+      f('new_designation', 'New designation (optional)'),
+      f('status', 'Status', 'select', true, ['Applied', 'Draft', 'Approved', 'Cancelled']),
+      f('approved_by', 'Approved by'),
+      f('remarks', 'Remarks / Appraisal note', 'textarea'),
+    ],
+    columns: ['emp_code', 'employee_name', 'previous_basic_salary', 'increment_amount', 'new_basic_salary', 'effective_date', 'status'],
+  },
   'asset_master': {
     title: 'asset_master',
     group: 'Assets & Inventory',
@@ -1031,7 +1060,7 @@ export const navGroups: NavGroup[] = [
   group('HR', [
     {
       label: 'Human Resources',
-      items: ['leave_application', 'leave_balance', 'leave_ledger', 'employee_exit', 'warning_letter', 'offer_letter', 'employee_document'],
+      items: ['leave_application', 'leave_balance', 'leave_ledger', 'salary_increment', 'employee_exit', 'warning_letter', 'offer_letter', 'employee_document'],
     },
   ]),
   group('Reports', [
@@ -1093,6 +1122,7 @@ export const label = (key: string) => {
   if (key === 'leave_application') return 'Leave Application'
   if (key === 'leave_balance') return 'Leave Balance'
   if (key === 'leave_ledger') return 'Leave Ledger'
+  if (key === 'salary_increment') return 'Salary Increment'
   if (key === 'employee_exit') return 'Exit & Notice Period'
   if (key === 'warning_letter') return 'Warning Letters'
   if (key === 'offer_letter') return 'Offer Letters'

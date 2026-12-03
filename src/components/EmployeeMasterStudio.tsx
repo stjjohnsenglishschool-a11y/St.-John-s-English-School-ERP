@@ -44,7 +44,7 @@ import { getCurrentAcademicYear, ACADEMIC_YEAR_OPTIONS, CURRENT_ACADEMIC_YEAR } 
 import { modules } from '../modules'
 import { downloadSampleCsv } from '../lib/csvUtils'
 import { formatImageUrl, handleImageError } from '../lib/imageUtils'
-import { getEmployeeProbationStatus } from '../lib/leaveSalaryRules'
+import { getEmployeeProbationStatus, isInactiveOrExitedEmployee } from '../lib/leaveSalaryRules'
 import { addDaysToIsoDate, packEmployeeDocumentField } from '../lib/employeeExitUtils'
 import {
   STAFF_GOOGLE_DRIVE_FOLDER_ID,
@@ -244,13 +244,7 @@ export default function EmployeeMasterStudio({
   // Quick toggle employee Active / Inactive status
   const handleToggleEmployeeActive = async (emp: Employee, e?: React.MouseEvent) => {
     if (e) e.stopPropagation()
-    const currentlyActive =
-      emp.is_active !== false &&
-      emp.employment_status !== 'Inactive' &&
-      emp.employment_status !== 'Resigned' &&
-      emp.employment_status !== 'Retired' &&
-      emp.employment_status !== 'Left' &&
-      emp.employment_status !== 'Suspended'
+    const currentlyActive = !isInactiveOrExitedEmployee(emp)
 
     const newActive = !currentlyActive
     const newStatus = newActive ? 'Active' : 'Inactive'
@@ -469,12 +463,7 @@ export default function EmployeeMasterStudio({
       const matchStatus =
         !filterStatus ||
         (filterStatus === 'Active'
-          ? e.is_active !== false &&
-            e.employment_status !== 'Inactive' &&
-            e.employment_status !== 'Resigned' &&
-            e.employment_status !== 'Terminated' &&
-            e.employment_status !== 'Retired' &&
-            e.employment_status !== 'Left'
+          ? !isInactiveOrExitedEmployee(e)
           : filterStatus === 'Resigned'
           ? e.employment_status === 'Resigned'
           : filterStatus === 'Terminated'
@@ -937,17 +926,7 @@ export default function EmployeeMasterStudio({
               fontSize: '11px',
             }}
           >
-            {
-              employees.filter(
-                (e) =>
-                  e.is_active !== false &&
-                  e.employment_status !== 'Inactive' &&
-                  e.employment_status !== 'Resigned' &&
-                  e.employment_status !== 'Terminated' &&
-                  e.employment_status !== 'Retired' &&
-                  e.employment_status !== 'Left'
-              ).length
-            }
+            {employees.filter((e) => !isInactiveOrExitedEmployee(e)).length}
           </span>
         </button>
 
