@@ -588,23 +588,20 @@ export default function DataTable({
                 <div className="row-actions" style={{ justifyContent: "flex-end" }}>
                   {mod.table === "leave_application" && onReviewLeave && (
                     <button
+                      className="action-pill"
                       onClick={() => onReviewLeave(r)}
                       title="Principal Review & Leave Approval"
                       style={{
                         color: "#0f3661",
                         background: "#eff6ff",
                         border: "1px solid #bfdbfe",
-                        padding: "3px 8px",
-                        borderRadius: "5px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        fontSize: "11px",
+                        borderRadius: "7px",
+                        fontSize: "12px",
                         fontWeight: 700,
                         cursor: "pointer",
                       }}
                     >
-                      <ShieldCheck size={13} color="#1d4ed8" />
+                      <ShieldCheck size={14} color="#1d4ed8" />
                       <span>Review</span>
                     </button>
                   )}
@@ -643,45 +640,39 @@ export default function DataTable({
                   )}
                   {mod.table === "warning_letter" && printLetter && (
                     <button
+                      className="action-pill"
                       onClick={() => printLetter("warning", r)}
                       title="View, Download & Print Warning Letter"
                       style={{
                         color: "#b91c1c",
                         background: "#fef2f2",
                         border: "1px solid #fecaca",
-                        padding: "3px 8px",
-                        borderRadius: "5px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        fontSize: "11px",
+                        borderRadius: "7px",
+                        fontSize: "12px",
                         fontWeight: 700,
                         cursor: "pointer",
                       }}
                     >
-                      <Printer size={13} color="#dc2626" />
+                      <Printer size={14} color="#dc2626" />
                       <span>{isStaffOrTeacher ? "Download / Print" : "Print"}</span>
                     </button>
                   )}
                   {mod.table === "offer_letter" && printLetter && (
                     <button
+                      className="action-pill"
                       onClick={() => printLetter("offer", r)}
                       title="View, Download & Print Offer Letter"
                       style={{
                         color: "#1e40af",
                         background: "#eff6ff",
                         border: "1px solid #bfdbfe",
-                        padding: "3px 8px",
-                        borderRadius: "5px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "4px",
-                        fontSize: "11px",
+                        borderRadius: "7px",
+                        fontSize: "12px",
                         fontWeight: 700,
                         cursor: "pointer",
                       }}
                     >
-                      <Printer size={13} color="#2563eb" />
+                      <Printer size={14} color="#2563eb" />
                       <span>{isStaffOrTeacher ? "Download / Print" : "Print"}</span>
                     </button>
                   )}

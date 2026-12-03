@@ -381,6 +381,21 @@ body, .app {
   background: #fff;
   color: #0066ed;
 }
+.row-actions button.action-pill {
+  width: auto;
+  min-width: max-content;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.row-actions button.action-pill svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
 .row-actions button.danger {
   border-color: #ffc4cf;
   background: #fff;
