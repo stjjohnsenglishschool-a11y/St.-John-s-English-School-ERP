@@ -1448,11 +1448,15 @@ function App() {
         <LeaveApprovalModal
           leaveApp={approvalModalRow}
           employee={
-            rows.find(
-              (r) =>
-                (approvalModalRow.emp_id && (r.emp_id === approvalModalRow.emp_id || r.emp_code === approvalModalRow.emp_id)) ||
-                (approvalModalRow.employee_name && r.employee_name === approvalModalRow.employee_name)
-            ) || {}
+            employeeList.find((r) => {
+              const appEmpId = String(approvalModalRow.emp_id || approvalModalRow.emp_code || "").toLowerCase();
+              const appName = String(approvalModalRow.employee_name || "").replace(/\s+/g, " ").trim().toLowerCase();
+              const rFull = `${r.first_name || ""} ${r.middle_name || ""} ${r.last_name || ""}`.replace(/\s+/g, " ").trim().toLowerCase();
+              return (
+                (appEmpId && (String(r.emp_id || "").toLowerCase() === appEmpId || String(r.emp_code || "").toLowerCase() === appEmpId)) ||
+                (appName && rFull === appName)
+              );
+            }) || {}
           }
           allLeaves={rows}
           onClose={() => setApprovalModalRow(null)}

@@ -112,31 +112,95 @@ export interface ProbationStatus {
  * - Completed < 6 months: Probationary, 0 PL.
  * - Completed >= 6 months: Permanent, 1 PL credited for each eligible month in the session.
  */
+export function isInactiveOrExitedEmployee(employee: Record<string, any>): boolean {
+  if (!employee) return false;
+  if (employee.is_active === false) return true;
+  const status = String(employee.employment_status || "").trim().toLowerCase();
+  return ["terminated", "inactive", "resigned", "retired", "left", "suspended"].includes(status);
+}
+
+export function isPrincipalEmployee(employee: Record<string, any>, fullName?: string): boolean {
+  const name = (
+    fullName ||
+    employee.employee_name ||
+    `${employee.first_name || ""} ${employee.middle_name || ""} ${employee.last_name || ""}`
+  )
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  return (
+    String(employee.emp_code || "").toUpperCase() === "EMP-006" ||
+    String(employee.designation || "").toLowerCase().includes("principal") ||
+    String(employee.employee_category || "").toLowerCase().includes("principal") ||
+    name.includes("mandabi ganguly") ||
+    name.includes("mandabi")
+  );
+}
+
+function getNormalizedEmployeeName(emp: Record<string, any>): string {
+  return String(
+    emp.employee_name ||
+      emp.full_name ||
+      `${emp.first_name || ""} ${emp.middle_name || ""} ${emp.last_name || ""}`
+  )
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function doesLeaveBelongToEmployee(leave: Record<string, any>, employee: Record<string, any>): boolean {
+  const empIds = [employee.emp_id, employee.emp_code, employee.id]
+    .map((v) => String(v || "").trim().toLowerCase())
+    .filter(Boolean);
+  const leaveIds = [leave.emp_id, leave.emp_code, leave.user_id]
+    .map((v) => String(v || "").trim().toLowerCase())
+    .filter(Boolean);
+
+  if (empIds.some((id) => leaveIds.includes(id))) {
+    return true;
+  }
+
+  const empName = getNormalizedEmployeeName(employee);
+  const leaveName = String(leave.employee_name || "").replace(/\s+/g, " ").trim().toLowerCase();
+  if (empName && leaveName && empName === leaveName) {
+    return true;
+  }
+  return false;
+}
+
+function getLeaveDaysCount(leave: Record<string, any>): number {
+  const explicit = Number(leave.total_days);
+  if (!isNaN(explicit) && explicit > 0) return explicit;
+  const fromStr = leave.from_date || leave.leave_date;
+  const toStr = leave.to_date || fromStr;
+  if (fromStr && toStr) {
+    const diff = Math.ceil((new Date(toStr).getTime() - new Date(fromStr).getTime()) / (1000 * 3600 * 24)) + 1;
+    if (!isNaN(diff) && diff > 0) return diff;
+  }
+  return 1;
+}
+
 export function getEmployeeProbationStatus(joiningDateStr?: string | null, targetDate?: Date | string): ProbationStatus {
-  if (!joiningDateStr) {
+  const currentDate = targetDate ? (targetDate instanceof Date ? targetDate : new Date(targetDate)) : new Date();
+  const session = getLeaveSession(currentDate);
+  const sessionStart = new Date(session.startDate);
+
+  if (!joiningDateStr || isNaN(new Date(joiningDateStr).getTime())) {
+    const monthsInSession = Math.min(
+      12,
+      Math.max(1, (currentDate.getFullYear() - sessionStart.getFullYear()) * 12 + (currentDate.getMonth() - sessionStart.getMonth()) + 1)
+    );
     return {
       status: "Permanent",
       isPermanent: true,
       completedMonths: 12,
       probationEndDate: "—",
       isEligibleForPL: true,
-      plEntitledMonths: 7,
+      plEntitledMonths: monthsInSession,
     };
   }
 
   const joining = new Date(joiningDateStr);
-  if (isNaN(joining.getTime())) {
-    return {
-      status: "Permanent",
-      isPermanent: true,
-      completedMonths: 12,
-      probationEndDate: "—",
-      isEligibleForPL: true,
-      plEntitledMonths: 7,
-    };
-  }
-
-  const currentDate = targetDate ? (targetDate instanceof Date ? targetDate : new Date(targetDate)) : new Date();
   const completedMonths = calculateCompletedMonths(joiningDateStr, currentDate);
 
   const probEnd = new Date(joining);
@@ -147,8 +211,6 @@ export function getEmployeeProbationStatus(joiningDateStr?: string | null, targe
   // Calculate eligible months in session
   let plEntitledMonths = 0;
   if (isPermanent) {
-    const session = getLeaveSession(currentDate);
-    const sessionStart = new Date(session.startDate);
     const eligibilityStart = probEnd > sessionStart ? probEnd : sessionStart;
 
     let monthsInSession = (currentDate.getFullYear() - eligibilityStart.getFullYear()) * 12 + (currentDate.getMonth() - eligibilityStart.getMonth()) + 1;
@@ -209,31 +271,20 @@ export function calculateEmployeeLeaveSummary(
   const joiningDateStr = employee.date_of_joining || employee.joining_date || "";
   const probation = getEmployeeProbationStatus(joiningDateStr, targetDate);
 
-  const isTerminated = employee.employment_status === "Terminated" || employee.employment_status === "Inactive";
+  const isTerminated = isInactiveOrExitedEmployee(employee);
 
-  // If employee has a saved balance record in Supabase leave_balance, use it directly (no count kept only in code)
-  let plCredited = probation.plEntitledMonths;
-  if (savedLeaveBalance?.total_entitled !== undefined) {
+  // If employee has a saved balance record in Supabase leave_balance, use it unless syncing fresh
+  let plCredited = isTerminated ? 0 : probation.plEntitledMonths;
+  if (!isTerminated && savedLeaveBalance?.total_entitled !== undefined) {
     plCredited = Number(savedLeaveBalance.total_entitled);
-  } else if (employee.total_entitled !== undefined) {
+  } else if (!isTerminated && employee.total_entitled !== undefined) {
     plCredited = Number(employee.total_entitled);
-  } else if (isTerminated) {
-    plCredited = 0;
   }
 
   let plOpeningBalance = Number(employee.pl_opening_balance || savedLeaveBalance?.pl_opening_balance || 0);
 
   // Filter leave applications for this employee
-  const empId = employee.emp_id || employee.emp_code || employee.id;
-  const empName = (employee.employee_name || `${employee.first_name || ""} ${employee.last_name || ""}`).trim().toLowerCase();
-
-  const myLeaves = allLeaveApps.filter((l) => {
-    const lEmpId = l.emp_id || l.emp_code;
-    const lName = String(l.employee_name || "").trim().toLowerCase();
-    if (empId && lEmpId && String(lEmpId) === String(empId)) return true;
-    if (empName && lName && (empName.includes(lName) || lName.includes(empName))) return true;
-    return false;
-  });
+  const myLeaves = allLeaveApps.filter((l) => doesLeaveBelongToEmployee(l, employee));
 
   let plTakenThisSession = 0;
   let plTakenThisMonth = 0;
@@ -245,8 +296,8 @@ export function calculateEmployeeLeaveSummary(
   const sessionEnd = new Date(session.endDate).getTime();
 
   for (const leave of myLeaves) {
-    const status = String(leave.status || "pending").toLowerCase();
-    const days = Number(leave.total_days || 1);
+    const status = String(leave.status || "pending").trim().toLowerCase();
+    const days = getLeaveDaysCount(leave);
     const fromDateStr = leave.from_date || leave.leave_date;
     if (!fromDateStr) continue;
 
@@ -274,13 +325,18 @@ export function calculateEmployeeLeaveSummary(
     }
   }
 
-  // Use saved balance if present from Supabase, or calculate from totalEntitled - plTakenThisSession
-  const totalEntitled = plOpeningBalance + plCredited;
-  let plBalance = Math.max(0, totalEntitled - plTakenThisSession);
+  // Prefer live approved applications from leave_application when available
+  const effectiveTaken =
+    myLeaves.length > 0
+      ? plTakenThisSession
+      : Number(savedLeaveBalance?.total_taken ?? employee.total_taken ?? plTakenThisSession);
 
-  if (savedLeaveBalance?.balance_remaining !== undefined) {
+  const totalEntitled = plOpeningBalance + plCredited;
+  let plBalance = Math.max(0, totalEntitled - effectiveTaken);
+
+  if (myLeaves.length === 0 && savedLeaveBalance?.balance_remaining !== undefined) {
     plBalance = Number(savedLeaveBalance.balance_remaining);
-  } else if (employee.balance_remaining !== undefined) {
+  } else if (myLeaves.length === 0 && employee.balance_remaining !== undefined) {
     plBalance = Number(employee.balance_remaining);
   }
 
@@ -596,108 +652,128 @@ function updateLocalLedgerCache(record: any) {
 export async function syncAllStaffPLBalances(): Promise<{ updated: number; total: number; message: string }> {
   if (!supabase) throw new Error("Supabase client is not initialized.");
 
-  const { data: emps, error: empErr } = await supabase.from("employee_master").select("*");
+  const [{ data: emps, error: empErr }, { data: allLeaves }, { data: existingBalances }] = await Promise.all([
+    supabase.from("employee_master").select("*"),
+    supabase.from("leave_application").select("*"),
+    supabase.from("leave_balance").select("*"),
+  ]);
   if (empErr) throw empErr;
 
-  const { data: allLeaves } = await supabase.from("leave_application").select("*");
   const leaveApps = allLeaves || [];
+  const allExistingBalances = existingBalances || [];
+  const session = getLeaveSession(new Date());
 
   let updatedCount = 0;
+  let totalApprovedDaysCounted = 0;
   const allLedgerRows: any[] = [];
   const updatedBalanceRows: any[] = [];
+  const keepBalanceIds = new Set<string>();
 
   for (const emp of emps || []) {
-    const fullName = `${emp.first_name || ""} ${emp.last_name || ""}`.trim() || emp.emp_code;
-    const isPrincipal =
-      emp.emp_code === "EMP-006" ||
-      String(emp.designation || "").toLowerCase().includes("principal") ||
-      String(emp.employee_category || "").toLowerCase().includes("principal") ||
-      fullName.toLowerCase().includes("mandabi ganguly") ||
-      fullName.toLowerCase().includes("mandabi");
+    const fullName = `${emp.first_name || ""} ${emp.middle_name || ""} ${emp.last_name || ""}`
+      .replace(/\s+/g, " ")
+      .trim() || emp.emp_code;
 
-    // Principal (Mandabi Ganguly) is not part of staff leave ledger/balances
-    if (isPrincipal) {
+    // Skip Principal and inactive/resigned/terminated staff so exited employees aren't re-added to Leave Balance
+    if (isPrincipalEmployee(emp, fullName) || isInactiveOrExitedEmployee(emp)) {
       continue;
     }
 
     const summary = calculateEmployeeLeaveSummary(emp, leaveApps);
-    const isTerminated = emp.employment_status === "Terminated" || emp.employment_status === "Inactive";
-    const entitled = isTerminated ? 0 : summary.plCreditedThisSession;
+    const entitled = summary.plCreditedThisSession;
     const taken = summary.plTakenThisSession;
     const remaining = Math.max(0, entitled - taken);
+    totalApprovedDaysCounted += taken;
 
-    // Check existing leave_balance in Supabase
-    const { data: existing } = await supabase.from("leave_balance")
-      .select("*")
-      .eq("emp_id", emp.emp_id)
-      .eq("leave_type", "PL");
+    const empNameNorm = fullName.toLowerCase();
+    const matchedRows = allExistingBalances.filter(
+      (b: any) =>
+        (emp.emp_id && (b.emp_id === emp.emp_id || b.user_id === emp.emp_id)) ||
+        (b.employee_name && String(b.employee_name).replace(/\s+/g, " ").trim().toLowerCase() === empNameNorm)
+    );
 
-    let balanceRecord: any;
+    const primaryExisting = matchedRows[0];
+    const nowIso = new Date().toISOString();
 
-    const balancePayload = {
-      user_id: emp.emp_id,
+    const coreFields = {
       emp_id: emp.emp_id,
-      emp_code: emp.emp_code,
       employee_name: fullName,
-      current_pl_balance: remaining,
-      balance_remaining: remaining,
-      last_updated_date: new Date().toISOString(),
+      leave_type: "PL",
+      academic_year: session.academicYear,
       total_entitled: entitled,
       total_taken: taken,
       total_pending: 0,
-      academic_year: "2026-27",
-      leave_type: "PL",
-      updated_at: new Date().toISOString(),
+      balance_remaining: remaining,
+      updated_at: nowIso,
     };
 
-    if (existing && existing.length > 0) {
-      balanceRecord = { ...existing[0], ...balancePayload };
-      try {
-        const { error } = await supabase.from("leave_balance").update(balancePayload).eq("balance_id", existing[0].balance_id);
-        if (error) {
-          // If columns like current_pl_balance don't exist yet in Supabase schema cache, update standard columns
-          await supabase.from("leave_balance").update({
-            employee_name: fullName,
-            total_entitled: entitled,
-            total_taken: taken,
-            balance_remaining: remaining,
-            academic_year: "2026-27",
-            updated_at: new Date().toISOString(),
-          }).eq("balance_id", existing[0].balance_id);
-        }
-      } catch {
-        // continue
+    const extendedFields = {
+      ...coreFields,
+      user_id: emp.emp_id,
+      current_pl_balance: remaining,
+      last_updated_date: nowIso,
+    };
+
+    let savedRow: any = null;
+
+    if (primaryExisting?.balance_id) {
+      keepBalanceIds.add(primaryExisting.balance_id);
+      const { data: extData, error: extErr } = await supabase
+        .from("leave_balance")
+        .update(extendedFields)
+        .eq("balance_id", primaryExisting.balance_id)
+        .select();
+
+      if (!extErr && extData && extData.length > 0) {
+        savedRow = extData[0];
+      } else {
+        const { data: coreData, error: coreErr } = await supabase
+          .from("leave_balance")
+          .update(coreFields)
+          .eq("balance_id", primaryExisting.balance_id)
+          .select();
+        if (coreErr) throw new Error(`Failed updating leave_balance for ${fullName}: ${coreErr.message}`);
+        savedRow = coreData?.[0] || { ...primaryExisting, ...coreFields };
       }
     } else {
       const balanceId = crypto.randomUUID();
-      balanceRecord = { balance_id: balanceId, ...balancePayload, created_at: new Date().toISOString() };
-      try {
-        const { error } = await supabase.from("leave_balance").insert(balanceRecord);
-        if (error) {
-          await supabase.from("leave_balance").insert({
-            balance_id: balanceId,
-            emp_id: emp.emp_id,
-            employee_name: fullName,
-            leave_type: "PL",
-            academic_year: "2026-27",
-            total_entitled: entitled,
-            total_taken: taken,
-            total_pending: 0,
-            balance_remaining: remaining,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          });
-        }
-      } catch {
-        // continue
+      keepBalanceIds.add(balanceId);
+      const { data: extData, error: extErr } = await supabase
+        .from("leave_balance")
+        .insert({ balance_id: balanceId, ...extendedFields, created_at: nowIso })
+        .select();
+
+      if (!extErr && extData && extData.length > 0) {
+        savedRow = extData[0];
+      } else {
+        const { data: coreData, error: coreErr } = await supabase
+          .from("leave_balance")
+          .insert({ balance_id: balanceId, ...coreFields, created_at: nowIso })
+          .select();
+        if (coreErr) throw new Error(`Failed inserting leave_balance for ${fullName}: ${coreErr.message}`);
+        savedRow = coreData?.[0] || { balance_id: balanceId, ...coreFields, created_at: nowIso };
       }
     }
-    updatedBalanceRows.push(balanceRecord);
+
+    updatedBalanceRows.push({
+      ...savedRow,
+      user_id: savedRow.user_id || emp.emp_id,
+      current_pl_balance: savedRow.current_pl_balance ?? remaining,
+      last_updated_date: savedRow.last_updated_date || nowIso,
+    });
     updatedCount++;
 
     // Generate complete ledger entries for this employee
     const empLedger = generateStaffLeaveLedger(emp, leaveApps);
     allLedgerRows.push(...empLedger);
+  }
+
+  // Clean up duplicate rows or stale rows for inactive/exited/Principal staff in Supabase leave_balance
+  const staleIds = allExistingBalances
+    .map((b: any) => b.balance_id)
+    .filter((id: string) => id && !keepBalanceIds.has(id));
+  if (staleIds.length > 0) {
+    await supabase.from("leave_balance").delete().in("balance_id", staleIds);
   }
 
   // Update local caches so the web app UI reflects immediately
@@ -708,30 +784,37 @@ export async function syncAllStaffPLBalances(): Promise<{ updated: number; total
     } catch {}
   }
 
-  // Try batch saving ledger rows to Supabase leave_ledger
+  // Replace current-session ledger entries cleanly in Supabase leave_ledger (preventing duplicates)
   try {
+    await supabase.from("leave_ledger").delete().eq("academic_year", session.academicYear);
     for (const lRow of allLedgerRows) {
-      const ledgerPayload = {
+      const coreLedger = {
         ledger_id: lRow.ledger_id,
-        user_id: lRow.user_id || lRow.emp_id,
         emp_id: lRow.emp_id,
         employee_name: lRow.employee_name,
-        transaction_date: lRow.transaction_date || lRow.entry_date,
         entry_date: lRow.entry_date,
-        type: lRow.type,
         transaction_type: lRow.transaction_type,
-        amount: lRow.amount,
         credit: lRow.credit,
         debit: lRow.debit,
-        balance_after: lRow.balance_after,
         balance: lRow.balance,
-        reference_id: lRow.reference_id || lRow.reference_no,
         reference_no: lRow.reference_no,
         remarks: lRow.remarks,
         academic_year: lRow.academic_year,
         updated_at: new Date().toISOString(),
       };
-      await supabase.from("leave_ledger").upsert(ledgerPayload);
+      const extendedLedger = {
+        ...coreLedger,
+        user_id: lRow.user_id || lRow.emp_id,
+        transaction_date: lRow.transaction_date || lRow.entry_date,
+        type: lRow.type,
+        amount: lRow.amount,
+        balance_after: lRow.balance_after,
+        reference_id: lRow.reference_id || lRow.reference_no,
+      };
+      const { error: lErr } = await supabase.from("leave_ledger").upsert(extendedLedger);
+      if (lErr) {
+        await supabase.from("leave_ledger").upsert(coreLedger);
+      }
     }
   } catch {
     // leave_ledger table may not yet be created in schema cache
@@ -740,6 +823,6 @@ export async function syncAllStaffPLBalances(): Promise<{ updated: number; total
   return {
     updated: updatedCount,
     total: emps?.length || 0,
-    message: `Successfully updated Supabase leave_balance for ${updatedCount} staff members & compiled ${allLedgerRows.length} leave ledger audit entries.`,
+    message: `Synced Supabase Leave Balance for ${updatedCount} active staff (${totalApprovedDaysCounted} approved PL days matched from Leave Application & ${allLedgerRows.length} ledger entries).`,
   };
 }

@@ -58,58 +58,79 @@ export default function LeaveApprovalModal({
       // 1. Save updated leave application to Supabase
       await saveDocument("leave_application", "leave_app_id", updatedApp);
 
-      // 2. If approved: Record deduction in leave_balance in Supabase
-      if (decision === "approved") {
+      // 2. Recalculate & persist leave_balance in Supabase from employee + allLeaveApps
+      if (decision === "approved" || decision === "rejected") {
         const empId = employee.emp_id || leaveApp.emp_id;
         if (empId && supabase) {
+          const updatedLeavesList = allLeaves.some((l) => l.leave_app_id && l.leave_app_id === leaveApp.leave_app_id)
+            ? allLeaves.map((l) => (l.leave_app_id === leaveApp.leave_app_id ? updatedApp : l))
+            : [...allLeaves, updatedApp];
+          const refreshedSummary = calculateEmployeeLeaveSummary(employee, updatedLeavesList, monthName, yearNum);
+          const entitled = refreshedSummary.plCreditedThisSession;
+          const newTaken = refreshedSummary.plTakenThisSession;
+          const newRemaining = Math.max(0, entitled - newTaken);
+          const nowIso = new Date().toISOString();
+
           const { data: existingRows } = await supabase
             .from("leave_balance")
             .select("*")
             .eq("emp_id", empId);
 
+          const coreBalFields = {
+            emp_id: empId,
+            employee_name: leaveApp.employee_name || `${employee.first_name || ""} ${employee.last_name || ""}`.trim(),
+            leave_type: "PL",
+            academic_year: "2026-27",
+            total_entitled: entitled,
+            total_taken: newTaken,
+            total_pending: 0,
+            balance_remaining: newRemaining,
+            updated_at: nowIso,
+          };
+
           if (existingRows && existingRows.length > 0) {
             const balRow = existingRows[0];
-            const newTaken = Number(balRow.total_taken || 0) + requestedDays;
-            const newRemaining = Math.max(0, Number(balRow.total_entitled || 0) - newTaken);
-            try {
-              const { error } = await supabase
-                .from("leave_balance")
-                .update({
-                  user_id: balRow.user_id || empId,
-                  total_taken: newTaken,
-                  balance_remaining: newRemaining,
-                  current_pl_balance: newRemaining,
-                  last_updated_date: new Date().toISOString(),
-                  updated_at: new Date().toISOString(),
-                })
-                .eq("balance_id", balRow.balance_id);
+            const { error: extErr } = await supabase
+              .from("leave_balance")
+              .update({
+                ...coreBalFields,
+                user_id: balRow.user_id || empId,
+                current_pl_balance: newRemaining,
+                last_updated_date: nowIso,
+              })
+              .eq("balance_id", balRow.balance_id);
 
-              if (error) {
-                await supabase
-                  .from("leave_balance")
-                  .update({
-                    total_taken: newTaken,
-                    balance_remaining: newRemaining,
-                    updated_at: new Date().toISOString(),
-                  })
-                  .eq("balance_id", balRow.balance_id);
-              }
-            } catch {
+            if (extErr) {
               await supabase
                 .from("leave_balance")
-                .update({
-                  total_taken: newTaken,
-                  balance_remaining: newRemaining,
-                  updated_at: new Date().toISOString(),
-                })
+                .update(coreBalFields)
                 .eq("balance_id", balRow.balance_id);
             }
+          } else {
+            const balanceId = crypto.randomUUID();
+            const { error: extErr } = await supabase
+              .from("leave_balance")
+              .insert({
+                balance_id: balanceId,
+                ...coreBalFields,
+                user_id: empId,
+                current_pl_balance: newRemaining,
+                last_updated_date: nowIso,
+                created_at: nowIso,
+              });
 
-            // Record PL Debit Transaction in Leave Ledger
+            if (extErr) {
+              await supabase
+                .from("leave_balance")
+                .insert({ balance_id: balanceId, ...coreBalFields, created_at: nowIso });
+            }
+          }
+
+          if (decision === "approved") {
             await recordLeaveLedgerTransaction({
               user_id: empId,
               emp_id: empId,
-              employee_name: leaveApp.employee_name || balRow.employee_name,
+              employee_name: coreBalFields.employee_name,
               entry_date: leaveApp.from_date || new Date().toISOString().split("T")[0],
               transaction_date: leaveApp.from_date || new Date().toISOString().split("T")[0],
               type: "Debit",
@@ -122,7 +143,7 @@ export default function LeaveApprovalModal({
               reference_id: leaveApp.leave_app_id ? `LV-${String(leaveApp.leave_app_id).slice(0, 8).toUpperCase()}` : "LV-APP",
               reference_no: leaveApp.leave_app_id ? `LV-${String(leaveApp.leave_app_id).slice(0, 8).toUpperCase()}` : "LV-APP",
               remarks: `Approved by Principal - ${leaveApp.reason || ""}`.trim(),
-              academic_year: balRow.academic_year || "2026-27",
+              academic_year: "2026-27",
             });
           }
         }

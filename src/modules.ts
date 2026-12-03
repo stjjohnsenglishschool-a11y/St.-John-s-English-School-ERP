@@ -726,7 +726,7 @@ export const modules: Record<string, Module> = {
       f('total_taken', 'Total taken', 'number'),
       f('balance_remaining', 'Balance remaining', 'number'),
     ],
-    columns: ['user_id', 'employee_name', 'current_pl_balance', 'last_updated_date', 'academic_year'],
+    columns: ['user_id', 'employee_name', 'total_entitled', 'total_taken', 'current_pl_balance', 'last_updated_date', 'academic_year'],
   },
   'leave_ledger': {
     title: 'leave_ledger',
@@ -1107,6 +1107,8 @@ export const label = (key: string) => {
   if (key === 'reports_analytics') return 'Reports & Analytics'
   if (key === 'userlog_master') return 'User Activity Logs'
   if (key === 'user_id' || key === 'emp_id') return 'Employee ID'
+  if (key === 'total_entitled') return 'PL Credited'
+  if (key === 'total_taken') return 'Approved PL Taken'
 
   return key
     .split('_')

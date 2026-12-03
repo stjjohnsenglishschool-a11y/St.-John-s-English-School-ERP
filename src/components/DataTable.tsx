@@ -481,6 +481,38 @@ export default function DataTable({
                     >
                       {String(r[c] || "—")}
                     </span>
+                  ) : mod.table === "leave_balance" && c === "total_entitled" ? (
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        background: "#eff6ff",
+                        color: "#1e40af",
+                        border: "1px solid #bfdbfe",
+                        padding: "2px 8px",
+                        borderRadius: "12px",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                      }}
+                    >
+                      {Number(r.total_entitled ?? 0)} PL
+                    </span>
+                  ) : mod.table === "leave_balance" && c === "total_taken" ? (
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        background: Number(r.total_taken ?? 0) > 0 ? "#fef3c7" : "#f8fafc",
+                        color: Number(r.total_taken ?? 0) > 0 ? "#92400e" : "#64748b",
+                        border: `1px solid ${Number(r.total_taken ?? 0) > 0 ? "#fde68a" : "#e2e8f0"}`,
+                        padding: "2px 8px",
+                        borderRadius: "12px",
+                        fontSize: "12px",
+                        fontWeight: 700,
+                      }}
+                    >
+                      {Number(r.total_taken ?? 0)} PL
+                    </span>
                   ) : c === "current_pl_balance" || (mod.table === "leave_balance" && c === "balance_remaining") ? (
                     <span
                       style={{
