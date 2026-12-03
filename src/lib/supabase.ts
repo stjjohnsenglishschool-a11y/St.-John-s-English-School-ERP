@@ -406,10 +406,11 @@ export async function resilientUpdate(
   record: Record<string, any>,
   matchField: string,
   matchValue: any
-): Promise<{ data: any; error: any }> {
+): Promise<{ data: any; error: any; strippedColumns?: string[] }> {
   let currentRecord = sanitizePayload(record, tableName)
+  const strippedColumns: string[] = []
 
-  for (let attempt = 0; attempt < 10; attempt++) {
+  for (let attempt = 0; attempt < 25; attempt++) {
     const { data, error } = await supabase
       .from(tableName)
       .update(currentRecord)
@@ -426,16 +427,17 @@ export async function resilientUpdate(
           .select()
 
         if (!ilikeErr && ilikeData && ilikeData.length > 0) {
-          return { data: ilikeData, error: null }
+          return { data: ilikeData, error: null, strippedColumns }
         }
       }
-      return { data, error: null }
+      return { data, error: null, strippedColumns }
     }
 
     // Match "Could not find the 'xyz' column of 'table' in the schema cache"
     const missingColMatch = error.message.match(/Could not find the '([^']+)' column/i)
     if (missingColMatch && missingColMatch[1]) {
       const badCol = missingColMatch[1]
+      if (!strippedColumns.includes(badCol)) strippedColumns.push(badCol)
       console.warn(`[Supabase Resilient Update] Stripping missing column '${badCol}' from ${tableName} and retrying...`)
       const copy = { ...currentRecord }
       delete copy[badCol]
@@ -449,6 +451,7 @@ export async function resilientUpdate(
       error.message.match(/column "([^"]+)" of relation "[^"]+" does not exist/i)
     if (colNotExistMatch && (colNotExistMatch[2] || colNotExistMatch[1])) {
       const badCol = colNotExistMatch[2] || colNotExistMatch[1]
+      if (!strippedColumns.includes(badCol)) strippedColumns.push(badCol)
       console.warn(`[Supabase Resilient Update] Stripping non-existent column '${badCol}' from ${tableName} and retrying...`)
       const copy = { ...currentRecord }
       delete copy[badCol]
@@ -483,23 +486,25 @@ export async function resilientUpdate(
 export async function resilientUpsert(
   tableName: string,
   records: Record<string, any>[]
-): Promise<{ data: any; error: any }> {
+): Promise<{ data: any; error: any; strippedColumns?: string[] }> {
   if (!records || records.length === 0) {
-    return { data: [], error: null }
+    return { data: [], error: null, strippedColumns: [] }
   }
 
   let currentRecords = records.map((r) => sanitizePayload(r, tableName))
+  const strippedColumns: string[] = []
 
-  for (let attempt = 0; attempt < 10; attempt++) {
+  for (let attempt = 0; attempt < 25; attempt++) {
     const { data, error } = await supabase.from(tableName).upsert(currentRecords).select()
     if (!error) {
-      return { data, error: null }
+      return { data, error: null, strippedColumns }
     }
 
     // Match "Could not find the 'xyz' column of 'table' in the schema cache"
     const missingColMatch = error.message.match(/Could not find the '([^']+)' column/i)
     if (missingColMatch && missingColMatch[1]) {
       const badCol = missingColMatch[1]
+      if (!strippedColumns.includes(badCol)) strippedColumns.push(badCol)
       console.warn(`[Supabase Resilient] Stripping missing column '${badCol}' from ${tableName} and retrying...`)
       currentRecords = currentRecords.map((r) => {
         const copy = { ...r }
@@ -513,6 +518,7 @@ export async function resilientUpsert(
     const colNotExistMatch = error.message.match(/column ([^\s.]+\.)?([^\s.]+) does not exist/i)
     if (colNotExistMatch && colNotExistMatch[2]) {
       const badCol = colNotExistMatch[2]
+      if (!strippedColumns.includes(badCol)) strippedColumns.push(badCol)
       console.warn(`[Supabase Resilient] Stripping non-existent column '${badCol}' from ${tableName} and retrying...`)
       currentRecords = currentRecords.map((r) => {
         const copy = { ...r }
@@ -561,7 +567,7 @@ export async function fetchSupabaseTable<T = any>(tableName: string): Promise<T[
 export async function saveSupabaseRecord(
   tableName: string,
   rawRecord: Record<string, any>
-): Promise<{ success: boolean; data?: any; error?: string }> {
+): Promise<{ success: boolean; data?: any; error?: string; strippedColumns?: string[] }> {
   try {
     // Purge local storage employee cache so stale status is never served
     if (typeof window !== 'undefined' && window.localStorage && (tableName === 'employee_master' || tableName === 'employees')) {
@@ -753,10 +759,18 @@ export async function saveSupabaseRecord(
       const updateRes = await resilientUpdate(tableName, record, 'offer_id', record.offer_id)
       if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
         resData = updateRes.data[0]
+        if (updateRes.strippedColumns?.length) {
+          return { success: true, data: resData, strippedColumns: updateRes.strippedColumns }
+        }
       } else {
         const upsertRes = await resilientUpsert(tableName, [record])
         if (upsertRes.error) resError = upsertRes.error.message
-        else resData = upsertRes.data?.[0]
+        else {
+          resData = upsertRes.data?.[0]
+          if (upsertRes.strippedColumns?.length) {
+            return { success: true, data: resData, strippedColumns: upsertRes.strippedColumns }
+          }
+        }
       }
     } else if (tableName === 'student_master' && record.admission_no) {
       const updateRes = await resilientUpdate(tableName, record, 'admission_no', record.admission_no)
@@ -788,7 +802,12 @@ export async function saveSupabaseRecord(
     } else {
       const upsertRes = await resilientUpsert(tableName, [record])
       if (upsertRes.error) resError = upsertRes.error.message
-      else resData = upsertRes.data?.[0]
+      else {
+        resData = upsertRes.data?.[0]
+        if (upsertRes.strippedColumns?.length) {
+          return { success: true, data: resData, strippedColumns: upsertRes.strippedColumns }
+        }
+      }
     }
 
     if (resError) {
@@ -1193,6 +1212,21 @@ export async function fetchCollectionData<T = any>(collectionName: string): Prom
         row.reference_no = row.reference_id
       }
     }
+    if (collectionName === 'offer_letter') {
+      const refDateStr = String(row.offer_date || row.joining_date || '')
+      const dt = refDateStr && /^\d{4}-\d{2}-\d{2}/.test(refDateStr)
+        ? new Date(`${refDateStr.slice(0, 10)}T00:00:00`)
+        : new Date()
+      const validDt = isNaN(dt.getTime()) ? new Date() : dt
+      if (!row.offer_type) row.offer_type = 'Offer'
+      if (!row.offer_month) row.offer_month = validDt.toLocaleString('en-US', { month: 'long' })
+      if (!row.offer_year) row.offer_year = validDt.getFullYear()
+      if ((row.yearly_amount === undefined || row.yearly_amount === null) && Number(row.basic_salary || 0) > 0) {
+        row.yearly_amount = Math.round(Number(row.basic_salary) * 12)
+      }
+      if (!row.reporting_to) row.reporting_to = 'MANDABI GANGULY (PRINCIPAL)'
+      if (!row.whatsapp_status) row.whatsapp_status = 'Pending'
+    }
     return row
   }
 
@@ -1498,7 +1532,7 @@ export async function saveDocument(
   collectionName: string,
   primaryKeyName: string,
   data: Record<string, any>
-): Promise<{ success: boolean; id: string; error?: string }> {
+): Promise<{ success: boolean; id: string; error?: string; strippedColumns?: string[] }> {
   try {
     const isUuidCol = primaryKeyName.endsWith('_id') || primaryKeyName === 'id'
     let docId = data[primaryKeyName] || data._docId || data.id || data.emp_code || data.admission_no || data.code
@@ -1586,7 +1620,11 @@ export async function saveDocument(
       } catch {}
     }
 
-    return { success: true, id: String(res.data?.[primaryKeyName] || docId || '') }
+    return {
+      success: true,
+      id: String(res.data?.[primaryKeyName] || docId || ''),
+      ...(res.strippedColumns?.length ? { strippedColumns: res.strippedColumns } : {}),
+    }
   } catch (err: any) {
     console.error(`Error saving record to table ${collectionName}:`, err)
     return { success: false, id: '', error: err?.message || 'Failed to save record' }

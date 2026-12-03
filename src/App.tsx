@@ -953,7 +953,13 @@ function App() {
       }
 
       setModal(null);
-      setToast(isEdit ? "Changes saved successfully to database" : "Record created successfully in database");
+      if ((saveRes as any).strippedColumns?.length) {
+        setToast(
+          `⚠️ Saved base fields, but Supabase table "${mod.table}" is missing columns: ${(saveRes as any).strippedColumns.join(", ")}. Click "Copy Supabase SQL" and run it in SQL Editor!`
+        );
+      } else {
+        setToast(isEdit ? "Changes saved successfully to database" : "Record created successfully in database");
+      }
       await refresh();
     } catch (e) {
       console.error("Save caught error:", e);
