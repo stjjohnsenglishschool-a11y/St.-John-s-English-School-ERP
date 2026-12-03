@@ -76,6 +76,7 @@ export interface EmployeeFormModalProps {
   departments: string[]
   classesList: string[]
   subjectsList: string[]
+  employees?: Employee[]
   handleDrivePhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => void
   uploadingPhotoDrive: boolean
   handlePhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => void
@@ -98,6 +99,7 @@ export default function EmployeeFormModal({
   departments,
   classesList,
   subjectsList,
+  employees = [],
   handleDrivePhotoUpload,
   uploadingPhotoDrive,
   handlePhotoUpload,
@@ -583,7 +585,7 @@ export default function EmployeeFormModal({
                   />
                 </label>
                 <label>
-                  <span>Confirmation Date</span>
+                  <span>Confirmation Date (Auto: +6 Months)</span>
                   <input
                     type="date"
                     disabled={modalMode === 'view'}
@@ -593,13 +595,68 @@ export default function EmployeeFormModal({
                 </label>
                 <label>
                   <span>Reporting Manager</span>
-                  <input
-                    type="text"
-                    disabled={modalMode === 'view'}
-                    value={formState.reporting_to || ''}
-                    placeholder="Principal / Head of Dept"
-                    onChange={(e) => updateForm('reporting_to', e.target.value)}
-                  />
+                  {(() => {
+                    const managerRolesPattern = /(principal|t\.?\s*i\.?\s*c|management|coordinator|cordinator|director|head|admin|supervisor)/i
+                    const currentEmpKey = String(formState.emp_code || formState.emp_id || '').toLowerCase()
+                    const managerOptions: Array<{ value: string; label: string; designation?: string }> = []
+                    const seenValues = new Set<string>()
+
+                    for (const emp of employees) {
+                      const empKey = String(emp.emp_code || emp.emp_id || '').toLowerCase()
+                      if (currentEmpKey && empKey === currentEmpKey) continue
+                      if (emp.is_active === false) continue
+                      const roleText = `${emp.designation || ''} ${emp.employee_category || ''} ${emp.department || ''}`
+                      if (!managerRolesPattern.test(roleText)) continue
+                      const fullName = `${emp.first_name || ''} ${emp.middle_name || ''} ${emp.last_name || ''}`.replace(/\s+/g, ' ').trim()
+                      if (!fullName || seenValues.has(fullName.toLowerCase())) continue
+                      seenValues.add(fullName.toLowerCase())
+                      const desig = String(emp.designation || emp.employee_category || '').trim()
+                      managerOptions.push({
+                        value: fullName,
+                        label: desig ? `${fullName} (${desig})` : fullName,
+                        designation: desig,
+                      })
+                    }
+
+                    const standardRoles = [
+                      { value: 'Principal', label: 'Principal', designation: 'Principal' },
+                      { value: 'T.I.C', label: 'T.I.C (Teacher-in-Charge)', designation: 'T.I.C' },
+                      { value: 'Management', label: 'Management', designation: 'Management' },
+                    ]
+                    for (const role of standardRoles) {
+                      if (!seenValues.has(role.value.toLowerCase())) {
+                        seenValues.add(role.value.toLowerCase())
+                        managerOptions.push(role)
+                      }
+                    }
+
+                    const currentVal = String(formState.reporting_to || '').trim()
+                    if (currentVal && !seenValues.has(currentVal.toLowerCase())) {
+                      managerOptions.unshift({ value: currentVal, label: currentVal })
+                    }
+
+                    return (
+                      <select
+                        disabled={modalMode === 'view'}
+                        value={currentVal}
+                        onChange={(e) => {
+                          const selectedVal = e.target.value
+                          updateForm('reporting_to', selectedVal)
+                          const matched = managerOptions.find((o) => o.value === selectedVal)
+                          if (matched?.designation) {
+                            updateForm('reporting_designation', matched.designation)
+                          }
+                        }}
+                      >
+                        <option value="">-- Select Reporting Manager --</option>
+                        {managerOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    )
+                  })()}
                 </label>
               </div>
 

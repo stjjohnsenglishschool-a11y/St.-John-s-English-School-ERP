@@ -502,6 +502,8 @@ export default function EmployeeMasterStudio({
     setSelectedEmp(emp || null)
     setActiveTab('personal')
     if (mode === 'create') {
+      const todayStr = new Date().toISOString().slice(0, 10)
+      const confProb = getEmployeeProbationStatus(todayStr).probationEndDate
       setFormState({
         emp_code: `EMP-${Date.now().toString().slice(-4)}`,
         employee_category: 'Teaching Staff',
@@ -510,7 +512,8 @@ export default function EmployeeMasterStudio({
         employment_type: 'Permanent',
         employment_status: 'Active',
         academic_year: getCurrentAcademicYear(),
-        date_of_joining: new Date().toISOString().slice(0, 10),
+        date_of_joining: todayStr,
+        confirmation_date: confProb && confProb !== '—' ? confProb : '',
         shift_name: 'Morning Shift (8:00 AM - 2:00 PM)',
         subject_specialisation: [],
         classes_assigned: [],
@@ -518,8 +521,10 @@ export default function EmployeeMasterStudio({
         is_active: true,
       })
     } else if (emp) {
+      const confProb = emp.date_of_joining ? getEmployeeProbationStatus(emp.date_of_joining).probationEndDate : ''
       setFormState({
         ...emp,
+        confirmation_date: emp.confirmation_date || (confProb && confProb !== '—' ? confProb : ''),
         subject_specialisation: Array.isArray(emp.subject_specialisation)
           ? emp.subject_specialisation
           : typeof emp.subject_specialisation === 'string'
@@ -543,6 +548,15 @@ export default function EmployeeMasterStudio({
   const updateForm = (key: keyof Employee, value: unknown) => {
     setFormState((prev) => {
       const next = { ...prev, [key]: value }
+      if (key === 'date_of_joining') {
+        const doj = String(value || '').trim()
+        if (doj) {
+          const confDate = getEmployeeProbationStatus(doj).probationEndDate
+          next.confirmation_date = confDate && confDate !== '—' ? confDate : ''
+        } else {
+          next.confirmation_date = ''
+        }
+      }
       if (key === 'employment_status') {
         const valStr = String(value)
         const isInactive =
@@ -1432,6 +1446,7 @@ export default function EmployeeMasterStudio({
         departments={departments}
         classesList={classesList}
         subjectsList={subjectsList}
+        employees={employees}
         handleDrivePhotoUpload={handleDrivePhotoUpload}
         uploadingPhotoDrive={uploadingPhotoDrive}
         handlePhotoUpload={handlePhotoUpload}
