@@ -213,26 +213,27 @@ function getLeaveDaysCount(leave: Record<string, any>): number {
 
 /**
  * Computes exact PL credit dates in the current session according to school rules:
- * 1. Existing permanent staff: 1st PL credits when May comes (May 1 of session start year), then 1/month.
- * 2. New employees: 0 PL for the first 6 completed months; 1st PL credits when the 7th month starts running
- *    (at joiningDate + 6 months), and 1 PL for each subsequent running month within the session.
+ * 1. Existing permanent staff: May 2026 is the 1st earning month; 1 PL is credited AFTER each
+ *    completed month (Jun 1, Jul 1, Aug 1, Sep 1, Oct 1, Nov 1, Dec 1 = 7 PL on Dec 3; Jan 1 = 8 PL after Dec).
+ * 2. New employees: 0 PL for the first 6 completed months; 1st PL is credited AFTER the 7th month
+ *    completes (joiningDate + 7 months), and 1 PL after each subsequent completed month.
  */
 function getSessionCreditDates(joiningDateStr: string | null | undefined, currentDate: Date): Date[] {
   const target = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
   const session = getLeaveSession(target);
-  // Session 2026-27 starts April 2026, and 1st monthly PL credit begins when May 2026 comes
-  const creditStartDate = new Date(session.startYear, 4, 1); // May 1 of session start year
+  const mayStartDate = new Date(session.startYear, 4, 1); // May 1 (start of earning in 2026-27)
+  const firstPermanentCreditDate = new Date(session.startYear, 5, 1); // June 1 (after May completes)
   const sessionEndDate = new Date(session.endYear, 2, 31); // March 31 of session end year
   const effectiveEnd = target < sessionEndDate ? target : sessionEndDate;
 
-  if (effectiveEnd < creditStartDate) {
+  if (effectiveEnd < firstPermanentCreditDate) {
     return [];
   }
 
   const joining = parseLocalDate(joiningDateStr);
   if (!joining) {
     const dates: Date[] = [];
-    const cur = new Date(creditStartDate.getFullYear(), creditStartDate.getMonth(), 1);
+    const cur = new Date(firstPermanentCreditDate.getFullYear(), firstPermanentCreditDate.getMonth(), 1);
     while (cur <= effectiveEnd && dates.length < 12) {
       dates.push(new Date(cur));
       cur.setMonth(cur.getMonth() + 1);
@@ -241,25 +242,22 @@ function getSessionCreditDates(joiningDateStr: string | null | undefined, curren
   }
 
   const probEnd = addMonthsSafe(joining, 6);
-  if (effectiveEnd < probEnd) {
-    return [];
-  }
-
   const dates: Date[] = [];
-  if (probEnd < creditStartDate) {
-    // Already completed 6 months before May 1: credit on 1st of each month starting May
-    const cur = new Date(creditStartDate.getFullYear(), creditStartDate.getMonth(), 1);
+
+  if (probEnd < mayStartDate) {
+    // Already completed 6 months before May 1: 1st credit on Jun 1 (after May completes), ..., Dec 1 = 7, Jan 1 = 8
+    const cur = new Date(firstPermanentCreditDate.getFullYear(), firstPermanentCreditDate.getMonth(), 1);
     while (cur <= effectiveEnd && dates.length < 12) {
       dates.push(new Date(cur));
       cur.setMonth(cur.getMonth() + 1);
     }
   } else {
-    // New employee completing 6 months during or after May: 1st credit when 7th month starts running (probEnd)
-    let monthOffset = 0;
+    // New employee: 6 months probation completes at probEnd; 1st PL credited AFTER 7th month completes (probEnd + 1 month)
+    let monthOffset = 1;
     while (dates.length < 12) {
       const creditDate = addMonthsSafe(probEnd, monthOffset);
       if (creditDate > effectiveEnd) break;
-      if (creditDate >= creditStartDate) {
+      if (creditDate >= firstPermanentCreditDate) {
         dates.push(creditDate);
       }
       monthOffset++;
