@@ -868,12 +868,14 @@ function App() {
 
   const remove = async (row: Row) => {
     if (!mod || !confirm("Delete this record?")) return;
-    const rowId = row._docId || row[mod.primaryKey] || row.id || row.vendor_code || row.code;
+    const rowId = row[mod.primaryKey] || row._docId || row.id || row.vendor_code || row.code;
     if (!rowId) return setToast("Record identifier is missing");
     try {
-      const delRes = await deleteDocument(mod.table, String(rowId), row);
+      const delRes = await deleteDocument(mod.table, String(rowId), row, mod.primaryKey);
       if (!delRes.success) {
-        console.warn("Firebase delete warning:", delRes.error);
+        console.warn("Supabase delete error:", delRes.error);
+        setToast(delRes.error || "Failed to delete record from database");
+        return;
       }
 
       const tableKey = `sjes_table_${mod.table}`;

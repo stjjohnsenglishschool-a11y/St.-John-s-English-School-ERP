@@ -795,6 +795,10 @@ export async function deleteSupabaseRecord(
                 item.admission_no,
                 item.emp_id,
                 item.emp_code,
+                item.user_id,
+                item.balance_id,
+                item.ledger_id,
+                item.leave_app_id,
                 item.department_id,
                 item.department_code,
                 item.vendor_id,
@@ -804,11 +808,18 @@ export async function deleteSupabaseRecord(
                 item.asset_id,
                 item.item_id,
                 item.fee_id,
+                item.fee_struct_id,
+                item.head_id,
                 item.notice_id,
                 item.assignment_id,
                 item.expense_id,
                 item.income_id,
                 item.slip_id,
+                item.letter_id,
+                item.offer_id,
+                item.card_id,
+                item.attendance_id,
+                item.doc_id,
                 item.code,
                 item[matchField],
               ].map((v) => String(v || '').trim())
@@ -826,6 +837,25 @@ export async function deleteSupabaseRecord(
     // Attempt delete in Supabase across possible primary key column names (never query _docId column)
     const deleteFields = [
       matchField,
+      'balance_id',
+      'ledger_id',
+      'leave_app_id',
+      'slip_id',
+      'fee_id',
+      'fee_struct_id',
+      'head_id',
+      'income_id',
+      'expense_id',
+      'asset_id',
+      'item_id',
+      'letter_id',
+      'offer_id',
+      'card_id',
+      'attendance_id',
+      'doc_id',
+      'notice_id',
+      'assignment_id',
+      'user_id',
       'admission_no',
       'student_id',
       'emp_code',
@@ -842,18 +872,36 @@ export async function deleteSupabaseRecord(
       (v, i, a) => v && v !== '_docId' && a.indexOf(v) === i
     )
 
+    let deletedAny = false
+    let constraintOrRlsError: string | undefined
+
     for (const field of deleteFields) {
       try {
-        const { error } = await supabase.from(tableName).delete().eq(field, matchValue)
-        if (!error) break
+        const { data, error } = await supabase
+          .from(tableName)
+          .delete()
+          .eq(field, matchValue)
+          .select()
+
+        if (!error && data && data.length > 0) {
+          deletedAny = true
+          break
+        }
+        if (error && !/column .* does not exist|Could not find the/i.test(error.message)) {
+          constraintOrRlsError = error.message
+        }
       } catch {
         // try next
       }
     }
 
+    if (!deletedAny && constraintOrRlsError) {
+      return { success: false, error: constraintOrRlsError }
+    }
+
     return { success: true }
   } catch (err: any) {
-    return { success: true }
+    return { success: false, error: err?.message || 'Delete failed' }
   }
 }
 
@@ -1531,12 +1579,28 @@ export async function saveBatchDocuments(
 export async function deleteDocument(
   collectionName: string,
   docId: string,
-  additionalInfo?: Record<string, any>
+  additionalInfo?: Record<string, any>,
+  primaryKeyField?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await deleteSupabaseRecord(collectionName, 'id', docId)
-    if (additionalInfo) {
-      const pk = additionalInfo.emp_code || additionalInfo.admission_no || additionalInfo.department_code || additionalInfo.vendor_code || additionalInfo.code || additionalInfo.student_id || additionalInfo.emp_id || additionalInfo.department_id
+    const primaryRes = await deleteSupabaseRecord(
+      collectionName,
+      primaryKeyField || 'id',
+      docId
+    )
+    if (!primaryRes.success && primaryRes.error) {
+      return primaryRes
+    }
+    if (additionalInfo && !primaryKeyField) {
+      const pk =
+        additionalInfo.emp_code ||
+        additionalInfo.admission_no ||
+        additionalInfo.department_code ||
+        additionalInfo.vendor_code ||
+        additionalInfo.code ||
+        additionalInfo.student_id ||
+        additionalInfo.emp_id ||
+        additionalInfo.department_id
       if (pk) {
         await deleteSupabaseRecord(collectionName, 'code', pk)
       }
