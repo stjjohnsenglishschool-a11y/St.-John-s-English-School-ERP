@@ -899,6 +899,26 @@ export async function deleteSupabaseRecord(
       return { success: false, error: constraintOrRlsError }
     }
 
+    if (!deletedAny) {
+      // PostgREST returns 0 rows with error=null when RLS blocks DELETE on a visible row
+      const checkField = matchField && matchField !== '_docId' ? matchField : 'id'
+      try {
+        const { data: stillThere } = await supabase
+          .from(tableName)
+          .select('*')
+          .eq(checkField, matchValue)
+          .limit(1)
+        if (stillThere && stillThere.length > 0) {
+          return {
+            success: false,
+            error: `Delete blocked by Supabase RLS policy on "${tableName}". Run the DELETE policy in Supabase SQL Editor.`,
+          }
+        }
+      } catch {
+        // ignore check failure if column doesn't exist
+      }
+    }
+
     return { success: true }
   } catch (err: any) {
     return { success: false, error: err?.message || 'Delete failed' }
