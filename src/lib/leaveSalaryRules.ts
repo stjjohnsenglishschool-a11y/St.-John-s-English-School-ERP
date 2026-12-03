@@ -83,13 +83,44 @@ export function getLeaveSession(dateInput?: Date | string | null, targetMonth?: 
   };
 }
 
-export function calculateCompletedMonths(joiningDateStr?: string | null, targetDate?: Date | string): number {
-  if (!joiningDateStr) return 12;
-  const joining = new Date(joiningDateStr);
-  if (isNaN(joining.getTime())) return 12;
+function parseLocalDate(dateStr?: string | null): Date | null {
+  if (!dateStr) return null;
+  const trimmed = String(dateStr).trim();
+  const ymd = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (ymd) {
+    const d = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]));
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const parsed = new Date(trimmed);
+  if (isNaN(parsed.getTime())) return null;
+  return new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+}
 
-  const target = targetDate ? (targetDate instanceof Date ? targetDate : new Date(targetDate)) : new Date();
-  if (isNaN(target.getTime()) || target < joining) return 0;
+function addMonthsSafe(date: Date, months: number): Date {
+  const targetMonthIndex = date.getMonth() + months;
+  const targetYear = date.getFullYear() + Math.floor(targetMonthIndex / 12);
+  const normalizedMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const maxDayInMonth = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+  return new Date(targetYear, normalizedMonth, Math.min(date.getDate(), maxDayInMonth));
+}
+
+function formatYmd(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function calculateCompletedMonths(joiningDateStr?: string | null, targetDate?: Date | string): number {
+  const joining = parseLocalDate(joiningDateStr);
+  if (!joining) return 12;
+
+  const rawTarget = targetDate
+    ? targetDate instanceof Date
+      ? targetDate
+      : parseLocalDate(targetDate) || new Date(targetDate)
+    : new Date();
+  if (isNaN(rawTarget.getTime())) return 0;
+
+  const target = new Date(rawTarget.getFullYear(), rawTarget.getMonth(), rawTarget.getDate());
+  if (target < joining) return 0;
 
   let months = (target.getFullYear() - joining.getFullYear()) * 12 + (target.getMonth() - joining.getMonth());
   if (target.getDate() < joining.getDate()) {
@@ -180,51 +211,97 @@ function getLeaveDaysCount(leave: Record<string, any>): number {
   return 1;
 }
 
-export function getEmployeeProbationStatus(joiningDateStr?: string | null, targetDate?: Date | string): ProbationStatus {
-  const currentDate = targetDate ? (targetDate instanceof Date ? targetDate : new Date(targetDate)) : new Date();
-  const session = getLeaveSession(currentDate);
-  const sessionStart = new Date(session.startDate);
+/**
+ * Computes exact PL credit dates in the current session according to school rules:
+ * 1. Existing permanent staff: 1st PL credits when May comes (May 1 of session start year), then 1/month.
+ * 2. New employees: 0 PL for the first 6 completed months; 1st PL credits when the 7th month starts running
+ *    (at joiningDate + 6 months), and 1 PL for each subsequent running month within the session.
+ */
+function getSessionCreditDates(joiningDateStr: string | null | undefined, currentDate: Date): Date[] {
+  const target = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate());
+  const session = getLeaveSession(target);
+  // Session 2026-27 starts April 2026, and 1st monthly PL credit begins when May 2026 comes
+  const creditStartDate = new Date(session.startYear, 4, 1); // May 1 of session start year
+  const sessionEndDate = new Date(session.endYear, 2, 31); // March 31 of session end year
+  const effectiveEnd = target < sessionEndDate ? target : sessionEndDate;
 
-  if (!joiningDateStr || isNaN(new Date(joiningDateStr).getTime())) {
-    const monthsInSession = Math.min(
-      12,
-      Math.max(1, (currentDate.getFullYear() - sessionStart.getFullYear()) * 12 + (currentDate.getMonth() - sessionStart.getMonth()) + 1)
-    );
+  if (effectiveEnd < creditStartDate) {
+    return [];
+  }
+
+  const joining = parseLocalDate(joiningDateStr);
+  if (!joining) {
+    const dates: Date[] = [];
+    const cur = new Date(creditStartDate.getFullYear(), creditStartDate.getMonth(), 1);
+    while (cur <= effectiveEnd && dates.length < 12) {
+      dates.push(new Date(cur));
+      cur.setMonth(cur.getMonth() + 1);
+    }
+    return dates;
+  }
+
+  const probEnd = addMonthsSafe(joining, 6);
+  if (effectiveEnd < probEnd) {
+    return [];
+  }
+
+  const dates: Date[] = [];
+  if (probEnd < creditStartDate) {
+    // Already completed 6 months before May 1: credit on 1st of each month starting May
+    const cur = new Date(creditStartDate.getFullYear(), creditStartDate.getMonth(), 1);
+    while (cur <= effectiveEnd && dates.length < 12) {
+      dates.push(new Date(cur));
+      cur.setMonth(cur.getMonth() + 1);
+    }
+  } else {
+    // New employee completing 6 months during or after May: 1st credit when 7th month starts running (probEnd)
+    let monthOffset = 0;
+    while (dates.length < 12) {
+      const creditDate = addMonthsSafe(probEnd, monthOffset);
+      if (creditDate > effectiveEnd) break;
+      if (creditDate >= creditStartDate) {
+        dates.push(creditDate);
+      }
+      monthOffset++;
+    }
+  }
+
+  return dates;
+}
+
+export function getEmployeeProbationStatus(joiningDateStr?: string | null, targetDate?: Date | string): ProbationStatus {
+  const rawTarget = targetDate
+    ? targetDate instanceof Date
+      ? targetDate
+      : parseLocalDate(targetDate) || new Date(targetDate)
+    : new Date();
+  const currentDate = isNaN(rawTarget.getTime()) ? new Date() : new Date(rawTarget.getFullYear(), rawTarget.getMonth(), rawTarget.getDate());
+  const joining = parseLocalDate(joiningDateStr);
+
+  if (!joining) {
+    const creditDates = getSessionCreditDates(null, currentDate);
     return {
       status: "Permanent",
       isPermanent: true,
       completedMonths: 12,
       probationEndDate: "—",
       isEligibleForPL: true,
-      plEntitledMonths: monthsInSession,
+      plEntitledMonths: creditDates.length,
     };
   }
 
-  const joining = new Date(joiningDateStr);
   const completedMonths = calculateCompletedMonths(joiningDateStr, currentDate);
-
-  const probEnd = new Date(joining);
-  probEnd.setMonth(probEnd.getMonth() + 6);
-
+  const probEnd = addMonthsSafe(joining, 6);
   const isPermanent = completedMonths >= 6;
-
-  // Calculate eligible months in session
-  let plEntitledMonths = 0;
-  if (isPermanent) {
-    const eligibilityStart = probEnd > sessionStart ? probEnd : sessionStart;
-
-    let monthsInSession = (currentDate.getFullYear() - eligibilityStart.getFullYear()) * 12 + (currentDate.getMonth() - eligibilityStart.getMonth()) + 1;
-    monthsInSession = Math.max(1, monthsInSession);
-    plEntitledMonths = Math.min(12, monthsInSession);
-  }
+  const creditDates = isPermanent ? getSessionCreditDates(joiningDateStr, currentDate) : [];
 
   return {
     status: isPermanent ? "Permanent" : "Probationary",
     isPermanent,
     completedMonths,
-    probationEndDate: probEnd.toISOString().split("T")[0],
+    probationEndDate: formatYmd(probEnd),
     isEligibleForPL: isPermanent,
-    plEntitledMonths,
+    plEntitledMonths: creditDates.length,
   };
 }
 
@@ -261,23 +338,30 @@ export function calculateEmployeeLeaveSummary(
   const session = getLeaveSession(null, monthName, currentYear);
 
   const monthNames = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-  let mIndex = new Date().getMonth();
+  const now = new Date();
+  let mIndex = now.getMonth();
   if (monthName) {
     const idx = monthNames.findIndex((m) => m.startsWith(monthName.toLowerCase().slice(0, 3)));
     if (idx >= 0) mIndex = idx;
   }
-  const targetDate = new Date(currentYear, mIndex, 28);
+  const targetDate =
+    monthName || yearNum
+      ? currentYear === now.getFullYear() && mIndex === now.getMonth()
+        ? now
+        : new Date(currentYear, mIndex + 1, 0)
+      : now;
 
   const joiningDateStr = employee.date_of_joining || employee.joining_date || "";
   const probation = getEmployeeProbationStatus(joiningDateStr, targetDate);
 
   const isTerminated = isInactiveOrExitedEmployee(employee);
 
-  // If employee has a saved balance record in Supabase leave_balance, use it unless syncing fresh
+  // Calculate PL Credited dynamically from date_of_joining; fall back to savedLeaveBalance only if joining date is missing
+  const hasValidJoining = Boolean(parseLocalDate(joiningDateStr));
   let plCredited = isTerminated ? 0 : probation.plEntitledMonths;
-  if (!isTerminated && savedLeaveBalance?.total_entitled !== undefined) {
+  if (!isTerminated && !hasValidJoining && savedLeaveBalance?.total_entitled !== undefined) {
     plCredited = Number(savedLeaveBalance.total_entitled);
-  } else if (!isTerminated && employee.total_entitled !== undefined) {
+  } else if (!isTerminated && !hasValidJoining && employee.total_entitled !== undefined) {
     plCredited = Number(employee.total_entitled);
   }
 
@@ -292,18 +376,17 @@ export function calculateEmployeeLeaveSummary(
   let rejectedLeaveDaysThisMonth = 0;
   let lwpDays = 0;
 
-  const sessionStart = new Date(session.startDate).getTime();
-  const sessionEnd = new Date(session.endDate).getTime();
+  const sessionStartDate = parseLocalDate(session.startDate) || new Date(session.startYear, 3, 1);
+  const sessionEndDate = parseLocalDate(session.endDate) || new Date(session.endYear, 2, 31);
 
   for (const leave of myLeaves) {
     const status = String(leave.status || "pending").trim().toLowerCase();
     const days = getLeaveDaysCount(leave);
     const fromDateStr = leave.from_date || leave.leave_date;
-    if (!fromDateStr) continue;
+    const fromDate = parseLocalDate(fromDateStr);
+    if (!fromDate) continue;
 
-    const fromDate = new Date(fromDateStr);
-    const leaveTime = fromDate.getTime();
-    const inSession = leaveTime >= sessionStart && leaveTime <= sessionEnd;
+    const inSession = fromDate >= sessionStartDate && fromDate <= sessionEndDate;
     const inTargetMonth = fromDate.getMonth() === mIndex && fromDate.getFullYear() === currentYear;
 
     if (status === "approved") {
@@ -451,84 +534,66 @@ export function generateStaffLeaveLedger(
   academic_year: string;
 }> {
   const empId = employee.emp_id || employee.id;
-  const fullName = `${employee.first_name || ""} ${employee.last_name || ""}`.trim() || employee.employee_name || employee.emp_code;
+  const fullName =
+    `${employee.first_name || ""} ${employee.middle_name || ""} ${employee.last_name || ""}`
+      .replace(/\s+/g, " ")
+      .trim() ||
+    employee.employee_name ||
+    employee.emp_code;
   const joiningDateStr = employee.date_of_joining || employee.joining_date || "";
-  const isTerminated = employee.employment_status === "Terminated" || employee.employment_status === "Inactive";
-  const isPrincipal =
-    employee.emp_code === "EMP-006" ||
-    String(employee.designation || "").toLowerCase().includes("principal") ||
-    String(employee.employee_category || "").toLowerCase().includes("principal") ||
-    fullName.toLowerCase().includes("mandabi ganguly");
+  const isTerminated = isInactiveOrExitedEmployee(employee);
+  const isPrincipal = isPrincipalEmployee(employee, fullName);
 
   const entries: any[] = [];
   if (isTerminated || !joiningDateStr || isPrincipal) return entries;
 
-  const joining = new Date(joiningDateStr);
-  if (isNaN(joining.getTime())) return entries;
-
-  const probEnd = new Date(joining);
-  probEnd.setMonth(probEnd.getMonth() + 6);
+  const joining = parseLocalDate(joiningDateStr);
+  if (!joining) return entries;
 
   const currentDate = new Date();
   const session = getLeaveSession(currentDate);
-  const sessionStart = new Date(session.startDate); // e.g. 2026-04-01
-
+  const sessionStartDate = parseLocalDate(session.startDate) || new Date(session.startYear, 3, 1);
+  const sessionEndDate = parseLocalDate(session.endDate) || new Date(session.endYear, 2, 31);
   const monthNamesShort = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
-  const currentYear = currentDate.getFullYear();
-  const currentMonth = currentDate.getMonth();
-
-  const iterDate = new Date(sessionStart.getFullYear(), sessionStart.getMonth(), 1);
-  const endDate = new Date(currentYear, currentMonth, 1);
-
-  while (iterDate <= endDate) {
-    const iterYear = iterDate.getFullYear();
-    const iterMonth = iterDate.getMonth();
-    const probEndYear = probEnd.getFullYear();
-    const probEndMonth = probEnd.getMonth();
-
-    const isMonthEligible = (iterYear > probEndYear) || (iterYear === probEndYear && iterMonth >= probEndMonth);
-
-    if (isMonthEligible) {
-      const monthStr = monthNamesShort[iterMonth];
-      const dateStr = `${iterYear}-${String(iterMonth + 1).padStart(2, "0")}-01`;
-      entries.push({
-        ledger_id: crypto.randomUUID(),
-        user_id: empId,
-        emp_id: empId,
-        employee_name: fullName,
-        transaction_date: dateStr,
-        entry_date: dateStr,
-        type: "Credit",
-        transaction_type: "Monthly PL Credit",
-        amount: 1,
-        credit: 1,
-        debit: 0,
-        balance_after: 0,
-        balance: 0,
-        reference_id: `${monthStr}-${iterYear}`,
-        reference_no: `${monthStr}-${iterYear}`,
-        remarks: "Automatic 1 PL Monthly Credit (Eligible after 6 months probation)",
-        academic_year: session.academicYear,
-      });
-    }
-
-    iterDate.setMonth(iterDate.getMonth() + 1);
+  const creditDates = getSessionCreditDates(joiningDateStr, currentDate);
+  for (const cDate of creditDates) {
+    const cYear = cDate.getFullYear();
+    const cMonth = cDate.getMonth();
+    const monthStr = monthNamesShort[cMonth];
+    const dateStr = formatYmd(cDate);
+    entries.push({
+      ledger_id: crypto.randomUUID(),
+      user_id: empId,
+      emp_id: empId,
+      employee_name: fullName,
+      transaction_date: dateStr,
+      entry_date: dateStr,
+      type: "Credit",
+      transaction_type: "Monthly PL Credit",
+      amount: 1,
+      credit: 1,
+      debit: 0,
+      balance_after: 0,
+      balance: 0,
+      reference_id: `${monthStr}-${cYear}`,
+      reference_no: `${monthStr}-${cYear}`,
+      remarks: "Automatic 1 PL Monthly Credit (May start / 7th month running after 6m probation)",
+      academic_year: session.academicYear,
+    });
   }
 
-  // Filter approved leaves for this employee
+  // Filter approved leaves for this employee within the current session
   const myApprovedLeaves = allLeaves.filter((l) => {
-    const lEmpId = l.emp_id || l.emp_code;
-    const lName = String(l.employee_name || "").trim().toLowerCase();
-    const isMe =
-      (empId && lEmpId && String(lEmpId) === String(empId)) ||
-      (fullName && lName && (fullName.toLowerCase().includes(lName) || lName.includes(fullName.toLowerCase())));
-    return isMe && String(l.status || "").toLowerCase() === "approved";
+    if (!doesLeaveBelongToEmployee(l, employee)) return false;
+    if (String(l.status || "").trim().toLowerCase() !== "approved") return false;
+    const fDate = parseLocalDate(l.from_date || l.leave_date);
+    return fDate ? fDate >= sessionStartDate && fDate <= sessionEndDate : false;
   });
 
   for (const leave of myApprovedLeaves) {
-    const fDate = leave.from_date || leave.leave_date || new Date().toISOString().split("T")[0];
-    const days = Number(leave.total_days || 1);
+    const fDate = leave.from_date || leave.leave_date || formatYmd(new Date());
+    const days = getLeaveDaysCount(leave);
     const refNo = leave.leave_app_id ? `LV-${leave.leave_app_id.slice(0, 8).toUpperCase()}` : "LV-APP";
 
     entries.push({
