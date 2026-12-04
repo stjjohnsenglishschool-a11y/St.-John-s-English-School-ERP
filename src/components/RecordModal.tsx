@@ -172,7 +172,10 @@ export default function RecordModal({
         initial.yearly_amount = Math.round(Number(initial.basic_salary) * 12);
       }
       initial.reporting_to = initial.reporting_to || "MANDABI GANGULY (PRINCIPAL)";
-      initial.issued_by = initial.issued_by || "Cordinator / TIC";
+      initial.issued_by =
+        !initial.issued_by || /cordinator|coordinator|\btic\b/i.test(String(initial.issued_by))
+          ? "Principal"
+          : initial.issued_by;
       initial.whatsapp_status = initial.whatsapp_status || "Pending";
       initial.status = initial.status || "issued";
     }

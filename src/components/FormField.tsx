@@ -104,6 +104,54 @@ export default function FormField({
     }
   };
 
+  // Read-only Auto-Generated Supabase PDF URL for Offer Letters
+  if (tableName === "offer_letter" && field.key === "pdf_url") {
+    const pdfLink = String(value ?? "").trim();
+    return (
+      <label className="full">
+        <span>{field.label} (Auto-generated)</span>
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <input
+            type="text"
+            readOnly
+            value={pdfLink}
+            placeholder="Auto-generated & saved in Supabase Storage when you save or send Offer Letter"
+            style={{
+              flex: 1,
+              background: "#f8fafc",
+              color: pdfLink ? "#0f172a" : "#64748b",
+              cursor: "default",
+            }}
+          />
+          {pdfLink.startsWith("http") && (
+            <a
+              href={pdfLink}
+              target="_blank"
+              rel="noreferrer"
+              style={{
+                height: "38px",
+                padding: "0 12px",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                background: "#eff6ff",
+                border: "1px solid #bfdbfe",
+                borderRadius: "8px",
+                fontSize: "12px",
+                fontWeight: 700,
+                color: "#1d4ed8",
+                textDecoration: "none",
+                whiteSpace: "nowrap",
+              }}
+            >
+              <ExternalLink size={14} /> Open PDF
+            </a>
+          )}
+        </div>
+      </label>
+    );
+  }
+
   // Custom Multi-Select UI for Module Permission Option
   if (field.key === "allowed_modules" || field.key === "active_module") {
     const selectedModules = normalizeUserModules({ active_module: value, allowed_modules: value });
@@ -522,8 +570,27 @@ export default function FormField({
         }
       } catch {}
     }
+    if (field.key === "designation") {
+      try {
+        const opts = new Set<string>(field.options || []);
+        const cached = localStorage.getItem("sjes_table_employee_master");
+        if (cached) {
+          const emps = JSON.parse(cached);
+          if (Array.isArray(emps)) {
+            emps.forEach((emp: any) => {
+              const d = String(emp.designation || "").trim();
+              if (d) opts.add(d);
+            });
+          }
+        }
+        if (value && typeof value === "string" && value.trim()) {
+          opts.add(value.trim());
+        }
+        return Array.from(opts);
+      } catch {}
+    }
     return field.options || [];
-  }, [field.key, field.options]);
+  }, [field.key, field.options, value]);
 
   // Fine Waived checkbox
   if (field.key === "fine_waived") {

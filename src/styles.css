@@ -273,6 +273,25 @@ main>footer{padding:22px 3px;color:#909cad;display:flex;justify-content:space-be
     max-width: 100% !important;
     object-fit: contain !important;
   }
+
+  .offer-pdf-doc {
+    background: #ffffff !important;
+    gap: 0 !important;
+    display: block !important;
+  }
+
+  .offer-pdf-page {
+    padding: 10mm 12mm !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  .offer-pdf-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
 }
 
 /* Restored login page */

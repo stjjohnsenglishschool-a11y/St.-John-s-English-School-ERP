@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import { CheckCircle2, AlertCircle, Download, Loader2, Printer, Send, X } from "lucide-react";
-import html2canvas from "html2canvas";
-import { jsPDF } from "jspdf";
 import { saveDocument } from "../lib/supabase";
+import { buildOfferLetterFileName, generateElementMultiPagePdfBlob } from "../lib/offerLetterPdf";
 import {
   formatWhatsAppPhone,
   getWhatsAppConfig,
@@ -65,43 +64,12 @@ export default function LetterPrintModal({
     return String((isNaN(dt.getTime()) ? new Date() : dt).getFullYear());
   })();
 
-  const fileName = `Offer_Letter_${candidateName.replace(/\s+/g, "_")}_${offerMonth}_${offerYear}.pdf`;
+  const fileName = buildOfferLetterFileName(data);
 
   const buildMultiPagePdfBlob = async (): Promise<{ blob: Blob; fileName: string }> => {
     if (!printableRef.current) throw new Error("Offer letter preview element is not mounted");
-    const canvas = await html2canvas(printableRef.current, {
-      scale: 2,
-      useCORS: true,
-      backgroundColor: "#ffffff",
-      windowWidth: printableRef.current.scrollWidth,
-    });
-    const imgData = canvas.toDataURL("image/png");
-    const pdf = new jsPDF({
-      orientation: "portrait",
-      unit: "mm",
-      format: "a4",
-    });
-
-    const pageWidth = 210;
-    const pageHeight = 297;
-    const margin = 6;
-    const imgWidth = pageWidth - margin * 2;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-
-    let heightLeft = imgHeight;
-    let position = margin;
-
-    pdf.addImage(imgData, "PNG", margin, position, imgWidth, imgHeight, undefined, "FAST");
-    heightLeft -= pageHeight - margin * 2;
-
-    while (heightLeft > 4) {
-      position = heightLeft - imgHeight + margin;
-      pdf.addPage();
-      pdf.addImage(imgData, "PNG", margin, position, imgWidth, imgHeight, undefined, "FAST");
-      heightLeft -= pageHeight - margin * 2;
-    }
-
-    return { blob: pdf.output("blob"), fileName };
+    const blob = await generateElementMultiPagePdfBlob(printableRef.current);
+    return { blob, fileName };
   };
 
   const persistOfferLetterFields = async (updates: Record<string, unknown>) => {

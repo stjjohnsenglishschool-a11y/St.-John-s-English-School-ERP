@@ -1225,6 +1225,9 @@ export async function fetchCollectionData<T = any>(collectionName: string): Prom
         row.yearly_amount = Math.round(Number(row.basic_salary) * 12)
       }
       if (!row.reporting_to) row.reporting_to = 'MANDABI GANGULY (PRINCIPAL)'
+      if (!row.issued_by || /cordinator|coordinator|\btic\b/i.test(String(row.issued_by))) {
+        row.issued_by = 'Principal'
+      }
       if (!row.whatsapp_status) row.whatsapp_status = 'Pending'
     }
     return row

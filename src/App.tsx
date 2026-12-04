@@ -51,6 +51,8 @@ import IncomeHeadUploadModal from "./components/IncomeHeadUploadModal";
 import DigitalVerificationModal, { VerificationData } from "./components/DigitalVerificationModal";
 import { downloadSampleCsv, sanitizeRecordForTable } from "./lib/csvUtils";
 import { getLeaveSession, syncAllStaffPLBalances } from "./lib/leaveSalaryRules";
+import { renderOfferLetterPdfBlob } from "./lib/offerLetterPdf";
+import { uploadOfferLetterPdfToStorage } from "./lib/whatsappSalarySlip";
 import RecordModal from "./components/RecordModal";
 import DataTable, { PageHeader } from "./components/DataTable";
 import LoginModal from "./components/LoginModal";
@@ -897,6 +899,19 @@ function App() {
         }
         if (!payload.password && !isEdit) {
           payload.password = "User@1234";
+        }
+      }
+
+      // Auto-generate & upload Offer Letter PDF to Supabase Storage when creating or editing
+      if (mod.table === "offer_letter") {
+        try {
+          const { blob, fileName } = await renderOfferLetterPdfBlob(payload);
+          const uploadRes = await uploadOfferLetterPdfToStorage(blob, fileName);
+          if (uploadRes.success && uploadRes.url) {
+            payload.pdf_url = uploadRes.url;
+          }
+        } catch (pdfErr) {
+          console.warn("Offer letter auto-PDF generation note:", pdfErr);
         }
       }
 

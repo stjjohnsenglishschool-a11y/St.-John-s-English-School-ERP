@@ -35,6 +35,36 @@ function resolveOfferMonthYear(data: Record<string, unknown>): { month: string; 
   };
 }
 
+function resolvePrincipalSignatory(rawIssuedBy: unknown): string {
+  const val = String(rawIssuedBy || "").trim();
+  if (!val || /cordinator|coordinator|\btic\b/i.test(val)) {
+    return "Principal";
+  }
+  return val;
+}
+
+const PageContinuationHeader = ({ subtitle }: { subtitle: string }) => (
+  <div
+    style={{
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      borderBottom: "2px solid #ea580c",
+      paddingBottom: "8px",
+      marginBottom: "18px",
+      fontFamily: "system-ui, -apple-system, sans-serif",
+    }}
+  >
+    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+      <span style={{ fontSize: "13px", fontWeight: 900, color: "#ea580c", letterSpacing: "0.5px" }}>
+        ST. JOHN&apos;S ENGLISH SCHOOL
+      </span>
+      <span style={{ fontSize: "11px", color: "#64748b" }}>· Dankuni</span>
+    </div>
+    <span style={{ fontSize: "11px", fontWeight: 700, color: "#334155" }}>{subtitle}</span>
+  </div>
+);
+
 export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) {
   const offerType = String(data.offer_type || "Offer").trim();
   const employeeName = String(data.candidate_name || data.employee_name || "Candidate Name").trim();
@@ -42,247 +72,238 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
   const designation = String(data.designation || "Teacher").trim();
   const joiningDate = String(data.joining_date || "As mutually agreed").trim();
   const reportingTo = String(data.reporting_to || "MANDABI GANGULY (PRINCIPAL)").trim();
-  const issuedBy = String(data.issued_by || "(Cordinator/ TIC)").trim();
+  const issuedBy = resolvePrincipalSignatory(data.issued_by);
 
   const monthlySalary = Math.max(0, Number(data.basic_salary || 0));
   const yearlySalary = Math.max(
     0,
-    Number(data.yearly_amount !== undefined && data.yearly_amount !== null && data.yearly_amount !== ""
-      ? data.yearly_amount
-      : monthlySalary * 12)
+    Number(
+      data.yearly_amount !== undefined && data.yearly_amount !== null && data.yearly_amount !== ""
+        ? data.yearly_amount
+        : monthlySalary * 12
+    )
   );
   const { month, year } = resolveOfferMonthYear(data);
 
+  const pageBoxStyle: React.CSSProperties = {
+    padding: "30px 42px",
+    fontFamily: "Georgia, 'Times New Roman', serif",
+    color: "#1e293b",
+    lineHeight: 1.55,
+    fontSize: "12.5px",
+    background: "#ffffff",
+    pageBreakAfter: "always",
+    breakAfter: "page",
+  };
+
   const sectionHeadingStyle: React.CSSProperties = {
-    fontSize: "14px",
+    fontSize: "13.5px",
     fontWeight: 800,
     color: "#09233f",
     textTransform: "uppercase",
-    letterSpacing: "0.6px",
+    letterSpacing: "0.5px",
     borderBottom: "1.5px solid #ea580c",
     paddingBottom: "4px",
-    marginTop: "22px",
+    marginTop: "14px",
     marginBottom: "10px",
   };
 
   return (
-    <div
-      style={{
-        padding: "36px 46px",
-        fontFamily: "Georgia, 'Times New Roman', serif",
-        color: "#1e293b",
-        lineHeight: 1.62,
-        fontSize: "13px",
-        background: "#ffffff",
-      }}
-    >
-      {/* Top Right Employment Type Tag */}
-      <div
-        style={{
-          textAlign: "right",
-          fontFamily: "system-ui, -apple-system, sans-serif",
-          fontSize: "12px",
-          fontWeight: 700,
-          color: "#475569",
-          marginBottom: "8px",
-        }}
-      >
-        Employment <span style={{ color: "#ea580c" }}>{offerType}</span> letter
-      </div>
-
-      {/* Centered School Branding Banner Matching Reference Template */}
-      <div
-        style={{
-          textAlign: "center",
-          fontFamily: "system-ui, -apple-system, sans-serif",
-          marginBottom: "20px",
-        }}
-      >
-        <img
-          src="https://res.cloudinary.com/oilisvfi/image/upload/v1786000074/logo_final_frchld.jpg"
-          alt="St. John's English School Crest"
-          crossOrigin="anonymous"
-          style={{
-            width: "76px",
-            height: "76px",
-            objectFit: "contain",
-            margin: "0 auto 6px",
-            display: "block",
-          }}
-        />
-        <h1
-          style={{
-            margin: 0,
-            fontSize: "23px",
-            fontWeight: 900,
-            color: "#ea580c",
-            letterSpacing: "1px",
-          }}
-        >
-          ST. JOHN&apos;S ENGLISH SCHOOL
-        </h1>
+    <div className="offer-pdf-doc" style={{ background: "#e2e8f0", display: "grid", gap: "16px" }}>
+      {/* PAGE 1: Header + Main Offer Clauses + Annexure A */}
+      <div className="offer-pdf-page" style={pageBoxStyle}>
         <div
           style={{
-            fontSize: "11px",
+            textAlign: "right",
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            fontSize: "12px",
             fontWeight: 700,
-            color: "#334155",
-            letterSpacing: "3.2px",
-            marginTop: "4px",
-            textTransform: "uppercase",
+            color: "#475569",
+            marginBottom: "6px",
           }}
         >
-          CREATE THE BEST FEATURE FOR YOUR CHILD
+          Employment <span style={{ color: "#ea580c" }}>{offerType}</span> letter
         </div>
+
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "38% 62%",
-            height: "5px",
-            marginTop: "12px",
-            borderRadius: "3px",
-            overflow: "hidden",
+            textAlign: "center",
+            fontFamily: "system-ui, -apple-system, sans-serif",
+            marginBottom: "16px",
           }}
         >
-          <div style={{ background: "#ea580c" }} />
-          <div style={{ background: "#334155" }} />
-        </div>
-      </div>
-
-      {/* Month, Year & Addressee */}
-      <div style={{ marginBottom: "16px", fontSize: "13px" }}>
-        <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "8px" }}>
-          {month}, {year}
-        </div>
-        <div style={{ fontWeight: 800, color: "#0f172a", textTransform: "uppercase" }}>
-          {employeeName}
-        </div>
-        <div style={{ whiteSpace: "pre-line", color: "#334155" }}>{address}</div>
-      </div>
-
-      <p style={{ margin: "12px 0", fontWeight: 700 }}>
-        Dear Mr./Ms. {employeeName},
-      </p>
-
-      <p style={{ margin: "0 0 10px" }}>
-        We are pleased to offer you the position of <b>{designation}</b> with{" "}
-        <b>ST. JOHN&apos;S ENGLISH SCHOOL</b>. This offer of employment is for a regular,
-        full-time position based in <b>DANKUNI</b>. You will be reporting to{" "}
-        <b>{reportingTo}</b> OF ST. JOHN&apos;S ENGLISH SCHOOL.
-      </p>
-
-      <p style={{ margin: "0 0 14px" }}>
-        Please note that the terms of employment detailed in this document and its annexures
-        are strictly confidential. These contents must not be disclosed to any third party
-        without prior written approval from ST. JOHN&apos;S ENGLISH SCHOOL.
-      </p>
-
-      {/* Main Numbered Clauses */}
-      <div style={{ display: "grid", gap: "10px" }}>
-        <div>
-          <b>1. Compensation</b>
-          <p style={{ margin: "4px 0 0" }}>
-            Your annual Cost to Company (CTC) will be{" "}
-            <b>INR {yearlySalary.toLocaleString("en-IN")}</b>. Your annual gross salary will be{" "}
-            <b>INR {yearlySalary.toLocaleString("en-IN")}</b>. The detailed break-up of your
-            salary is provided in <b>Annexure – A</b> attached herewith.
-          </p>
-          <p style={{ margin: "6px 0 0" }}>
-            During the term of your employment, you will be entitled to the benefits provided
-            under applicable Indian employment laws and will be eligible to participate in all
-            employee benefits plans adopted by ST. JOHN&apos;S ENGLISH SCHOOL. The School
-            reserves the right to modify, amend, or terminate any employee benefits at any time,
-            with or without prior notice, and without any obligation to compensate for such changes.
-          </p>
+          <img
+            src="https://res.cloudinary.com/oilisvfi/image/upload/v1786000074/logo_final_frchld.jpg"
+            alt="St. John's English School Crest"
+            crossOrigin="anonymous"
+            style={{
+              width: "70px",
+              height: "70px",
+              objectFit: "contain",
+              margin: "0 auto 4px",
+              display: "block",
+            }}
+          />
+          <h1
+            style={{
+              margin: 0,
+              fontSize: "22px",
+              fontWeight: 900,
+              color: "#ea580c",
+              letterSpacing: "1px",
+            }}
+          >
+            ST. JOHN&apos;S ENGLISH SCHOOL
+          </h1>
+          <div
+            style={{
+              fontSize: "10.5px",
+              fontWeight: 700,
+              color: "#334155",
+              letterSpacing: "3px",
+              marginTop: "3px",
+              textTransform: "uppercase",
+            }}
+          >
+            CREATE THE BEST FEATURE FOR YOUR CHILD
+          </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "38% 62%",
+              height: "4px",
+              marginTop: "10px",
+              borderRadius: "3px",
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ background: "#ea580c" }} />
+            <div style={{ background: "#334155" }} />
+          </div>
         </div>
 
-        <div>
-          <b>2. Terms and Conditions of Employment</b>
-          <p style={{ margin: "4px 0 0" }}>
-            Your employment with us will be governed by the specific terms and conditions
-            referred to in <b>Annexure – B</b> attached herewith.
-          </p>
+        <div style={{ marginBottom: "12px" }}>
+          <div style={{ fontWeight: 700, color: "#0f172a", marginBottom: "6px" }}>
+            {month}, {year}
+          </div>
+          <div style={{ fontWeight: 800, color: "#0f172a", textTransform: "uppercase" }}>
+            {employeeName}
+          </div>
+          <div style={{ whiteSpace: "pre-line", color: "#334155" }}>{address}</div>
         </div>
 
-        <div>
-          <b>3. Commencement of Employment</b>
-          <p style={{ margin: "4px 0 0" }}>
-            You are required to commence employment on <b>{joiningDate}</b>. This offer is not
-            valid beyond the said date unless the date is extended by the School and communicated
-            to you in writing.
-          </p>
+        <p style={{ margin: "10px 0", fontWeight: 700 }}>Dear Mr./Ms. {employeeName},</p>
+
+        <p style={{ margin: "0 0 8px" }}>
+          We are pleased to offer you the position of <b>{designation}</b> with{" "}
+          <b>ST. JOHN&apos;S ENGLISH SCHOOL</b>. This offer of employment is for a regular,
+          full-time position based in <b>DANKUNI</b>. You will be reporting to{" "}
+          <b>{reportingTo}</b> OF ST. JOHN&apos;S ENGLISH SCHOOL.
+        </p>
+
+        <p style={{ margin: "0 0 12px" }}>
+          Please note that the terms of employment detailed in this document and its annexures
+          are strictly confidential. These contents must not be disclosed to any third party
+          without prior written approval from ST. JOHN&apos;S ENGLISH SCHOOL.
+        </p>
+
+        <div style={{ display: "grid", gap: "8px" }}>
+          <div>
+            <b>1. Compensation</b>
+            <p style={{ margin: "3px 0 0" }}>
+              Your annual Cost to Company (CTC) will be{" "}
+              <b>INR {yearlySalary.toLocaleString("en-IN")}</b>. Your annual gross salary will be{" "}
+              <b>INR {yearlySalary.toLocaleString("en-IN")}</b>. The detailed break-up of your
+              salary is provided in <b>Annexure – A</b> attached herewith.
+            </p>
+            <p style={{ margin: "4px 0 0" }}>
+              During the term of your employment, you will be entitled to the benefits provided
+              under applicable Indian employment laws and employee benefits plans adopted by
+              ST. JOHN&apos;S ENGLISH SCHOOL. The School reserves the right to modify, amend, or
+              terminate any employee benefits at any time with or without prior notice.
+            </p>
+          </div>
+
+          <div>
+            <b>2. Terms and Conditions of Employment</b>
+            <p style={{ margin: "3px 0 0" }}>
+              Your employment with us will be governed by the specific terms and conditions
+              referred to in <b>Annexure – B</b> attached herewith.
+            </p>
+          </div>
+
+          <div>
+            <b>3. Commencement of Employment</b>
+            <p style={{ margin: "3px 0 0" }}>
+              You are required to commence employment on <b>{joiningDate}</b>. This offer is not
+              valid beyond the said date unless extended by the School in writing.
+            </p>
+          </div>
+
+          <div>
+            <b>4. Probation Period</b>
+            <p style={{ margin: "3px 0 0" }}>
+              You will undergo a probationary evaluation for <b>Six (6) months</b> from the date
+              of joining. Upon successful completion, your employment status will be confirmed as a
+              full-time, permanent employee. Salary structure is detailed in <b>Annexure – A</b>.
+            </p>
+          </div>
+
+          <div>
+            <b>5. Document Submission Requirements</b>
+            <p style={{ margin: "3px 0 0" }}>
+              You are required to report on your date of commencement to complete joining
+              formalities and submit the documents listed in <b>Annexure – C</b>.
+            </p>
+          </div>
+
+          <div>
+            <b>6. Employment Invention Assignment Agreement</b>
+            <p style={{ margin: "3px 0 0" }}>
+              You will execute and be bound by the Employment Invention Assignment Agreement
+              provided in <b>Annexure – D</b>, which coexists with this Employment Agreement.
+            </p>
+          </div>
         </div>
 
-        <div>
-          <b>4. Probation Period</b>
-          <p style={{ margin: "4px 0 0" }}>
-            You will be required to undergo a probationary evaluation for a period of{" "}
-            <b>Six (6) months</b> from the date of joining. Upon successful completion of the
-            probation period, your employment status will be confirmed as a full-time, permanent
-            employee of the School. The salary structure applicable during the probation period is
-            detailed in <b>Annexure – A</b>.
-          </p>
-        </div>
+        <p style={{ margin: "10px 0 12px" }}>
+          We warmly welcome you to <b>ST. JOHN&apos;S ENGLISH SCHOOL</b> and look forward to a
+          mutually rewarding and long-term professional association.
+        </p>
 
-        <div>
-          <b>5. Document Submission Requirements</b>
-          <p style={{ margin: "4px 0 0" }}>
-            You are required to report on your date of commencement of employment (as mentioned
-            in Clause 3 above) to complete all joining formalities. At the time of joining, you
-            are requested to submit the documents listed in <b>Annexure – C</b>.
-          </p>
-        </div>
-
-        <div>
-          <b>6. Employment Invention Assignment Agreement</b>
-          <p style={{ margin: "4px 0 0" }}>
-            You will be required to execute and be bound by an Employment Invention Assignment
-            Agreement as provided in <b>Annexure – D</b>. The Employment Invention Assignment
-            Agreement shall coexist with this Employment Agreement and shall survive the
-            termination of your employment.
-          </p>
-        </div>
-      </div>
-
-      <p style={{ margin: "14px 0 6px" }}>
-        We warmly welcome you to <b>ST. JOHN&apos;S ENGLISH SCHOOL</b> and look forward to a
-        mutually rewarding and long-term professional association.
-      </p>
-
-      {/* ANNEXURE - A */}
-      <div style={{ breakInside: "avoid" }}>
         <h3 style={sectionHeadingStyle}>ANNEXURE - A: SALARY STRUCTURE</h3>
         <table
           style={{
             width: "100%",
             borderCollapse: "collapse",
             fontFamily: "system-ui, sans-serif",
-            fontSize: "12.5px",
+            fontSize: "12px",
           }}
         >
           <thead>
             <tr style={{ background: "#f8fafc" }}>
-              <th style={{ padding: "8px 12px", border: "1px solid #cbd5e1", textAlign: "left" }}>
+              <th style={{ padding: "7px 12px", border: "1px solid #cbd5e1", textAlign: "left" }}>
                 Particulars
               </th>
-              <th style={{ padding: "8px 12px", border: "1px solid #cbd5e1", textAlign: "right" }}>
+              <th style={{ padding: "7px 12px", border: "1px solid #cbd5e1", textAlign: "right" }}>
                 INR (₹)
               </th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1" }}>
+              <td style={{ padding: "7px 12px", border: "1px solid #cbd5e1" }}>
                 Basic Salary Monthly
               </td>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", textAlign: "right", fontWeight: 700 }}>
+              <td style={{ padding: "7px 12px", border: "1px solid #cbd5e1", textAlign: "right", fontWeight: 700 }}>
                 ₹{monthlySalary.toLocaleString("en-IN")}
               </td>
             </tr>
             <tr style={{ background: "#fff7ed" }}>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", fontWeight: 800 }}>
+              <td style={{ padding: "7px 12px", border: "1px solid #cbd5e1", fontWeight: 800 }}>
                 TOTAL Per Annum (CTC)
               </td>
-              <td style={{ padding: "8px 12px", border: "1px solid #cbd5e1", textAlign: "right", fontWeight: 800, color: "#c2410c" }}>
+              <td style={{ padding: "7px 12px", border: "1px solid #cbd5e1", textAlign: "right", fontWeight: 800, color: "#c2410c" }}>
                 ₹{yearlySalary.toLocaleString("en-IN")}
               </td>
             </tr>
@@ -290,10 +311,13 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
         </table>
       </div>
 
-      {/* ANNEXURE - B */}
-      <div>
-        <h3 style={sectionHeadingStyle}>ANNEXURE – B: TERMS AND CONDITIONS OF EMPLOYMENT</h3>
-        <div style={{ display: "grid", gap: "8px" }}>
+      {/* PAGE 2: Annexure B */}
+      <div className="offer-pdf-page" style={pageBoxStyle}>
+        <PageContinuationHeader subtitle={`Annexure – B · ${employeeName}`} />
+        <h3 style={{ ...sectionHeadingStyle, marginTop: 0 }}>
+          ANNEXURE – B: TERMS AND CONDITIONS OF EMPLOYMENT
+        </h3>
+        <div style={{ display: "grid", gap: "10px" }}>
           <div>
             <b>1. Term of Employment</b>
             <p style={{ margin: "2px 0 0" }}>
@@ -387,30 +411,34 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
         </div>
       </div>
 
-      {/* ANNEXURE - C */}
-      <div style={{ breakInside: "avoid" }}>
-        <h3 style={sectionHeadingStyle}>ANNEXURE – C: DOCUMENT SUBMISSION CHECKLIST</h3>
+      {/* PAGE 3: Annexure C + Annexure D */}
+      <div className="offer-pdf-page" style={pageBoxStyle}>
+        <PageContinuationHeader subtitle={`Annexures C & D · ${employeeName}`} />
+        <h3 style={{ ...sectionHeadingStyle, marginTop: 0 }}>
+          ANNEXURE – C: DOCUMENT SUBMISSION CHECKLIST
+        </h3>
         <p style={{ margin: "0 0 8px" }}>
-          You are requested to carry all original documents for verification and submit photocopies at
-          the time of joining:
+          Please carry all original documents for verification and submit photocopies at the time of
+          joining:
         </p>
         <table
           style={{
             width: "100%",
             borderCollapse: "collapse",
             fontFamily: "system-ui, sans-serif",
-            fontSize: "12px",
+            fontSize: "11.5px",
+            marginBottom: "22px",
           }}
         >
           <thead>
             <tr style={{ background: "#f8fafc" }}>
-              <th style={{ padding: "6px 10px", border: "1px solid #cbd5e1", width: "60px", textAlign: "center" }}>
+              <th style={{ padding: "5px 9px", border: "1px solid #cbd5e1", width: "54px", textAlign: "center" }}>
                 Sr. No.
               </th>
-              <th style={{ padding: "6px 10px", border: "1px solid #cbd5e1", textAlign: "left" }}>
+              <th style={{ padding: "5px 9px", border: "1px solid #cbd5e1", textAlign: "left" }}>
                 Document Required
               </th>
-              <th style={{ padding: "6px 10px", border: "1px solid #cbd5e1", width: "90px", textAlign: "center" }}>
+              <th style={{ padding: "5px 9px", border: "1px solid #cbd5e1", width: "80px", textAlign: "center" }}>
                 Submitted
               </th>
             </tr>
@@ -418,27 +446,27 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
           <tbody>
             {ANNEXURE_C_DOCS.map((docLabel, idx) => (
               <tr key={idx}>
-                <td style={{ padding: "5px 10px", border: "1px solid #cbd5e1", textAlign: "center" }}>
+                <td style={{ padding: "4.5px 9px", border: "1px solid #cbd5e1", textAlign: "center" }}>
                   {idx + 1}.
                 </td>
-                <td style={{ padding: "5px 10px", border: "1px solid #cbd5e1" }}>{docLabel}</td>
-                <td style={{ padding: "5px 10px", border: "1px solid #cbd5e1", textAlign: "center", fontSize: "14px" }}>
+                <td style={{ padding: "4.5px 9px", border: "1px solid #cbd5e1" }}>{docLabel}</td>
+                <td style={{ padding: "4.5px 9px", border: "1px solid #cbd5e1", textAlign: "center", fontSize: "13px" }}>
                   ☐
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
 
-      {/* ANNEXURE - D */}
-      <div style={{ breakInside: "avoid" }}>
-        <h3 style={sectionHeadingStyle}>ANNEXURE – D: EMPLOYMENT INVENTION ASSIGNMENT AGREEMENT</h3>
+        <h3 style={sectionHeadingStyle}>
+          ANNEXURE – D: EMPLOYMENT INVENTION ASSIGNMENT AGREEMENT
+        </h3>
         <p style={{ margin: "0 0 8px" }}>
           This Employment Invention Assignment Agreement (&quot;Agreement&quot;) is entered into between{" "}
-          <b>ST. JOHN&apos;S ENGLISH SCHOOL</b> (the &quot;School&quot;) and <b>{employeeName}</b> (the &quot;Employee&quot;).
+          <b>ST. JOHN&apos;S ENGLISH SCHOOL</b> (the &quot;School&quot;) and <b>{employeeName}</b> (the
+          &quot;Employee&quot;).
         </p>
-        <div style={{ display: "grid", gap: "6px" }}>
+        <div style={{ display: "grid", gap: "7px" }}>
           <div>
             <b>1. Assignment of Inventions:</b> The Employee agrees to assign all rights, title, and
             interest in any Inventions developed solely or jointly during work hours, using School
@@ -446,7 +474,8 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
           </div>
           <div>
             <b>2. Confidentiality:</b> The Employee agrees to hold in strict confidence all confidential
-            or proprietary information of the School during employment and for Two (2) years following termination.
+            or proprietary information of the School during employment and for Two (2) years following
+            termination.
           </div>
           <div>
             <b>3. Prior Inventions:</b> Unless attached in Schedule 1, the Employee represents there are
@@ -459,13 +488,23 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
         </div>
       </div>
 
-      {/* ACKNOWLEDGEMENT OF OFFER LETTER */}
-      <div style={{ breakInside: "avoid" }}>
-        <h3 style={sectionHeadingStyle}>ACKNOWLEDGEMENT OF OFFER LETTER — DECLARATION BY EMPLOYEE</h3>
-        <p style={{ margin: "0 0 8px" }}>
+      {/* PAGE 4: Acknowledgement & Signatures */}
+      <div
+        className="offer-pdf-page"
+        style={{
+          ...pageBoxStyle,
+          pageBreakAfter: "auto",
+          breakAfter: "auto",
+        }}
+      >
+        <PageContinuationHeader subtitle={`Acknowledgement · ${employeeName}`} />
+        <h3 style={{ ...sectionHeadingStyle, marginTop: 0 }}>
+          ACKNOWLEDGEMENT OF OFFER LETTER — DECLARATION BY EMPLOYEE
+        </h3>
+        <p style={{ margin: "0 0 10px" }}>
           I, <b>{employeeName}</b>, hereby acknowledge and confirm the following:
         </p>
-        <ul style={{ margin: "0 0 12px", paddingLeft: "20px", display: "grid", gap: "4px" }}>
+        <ul style={{ margin: "0 0 16px", paddingLeft: "20px", display: "grid", gap: "7px" }}>
           <li>
             I have carefully read, understood, and agree to abide by all the terms and conditions
             contained in this Employment Offer Letter and all its Annexures (A, B, C, and D).
@@ -498,24 +537,24 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
             I agree to execute the Employment Invention Assignment Agreement as provided in Annexure – D.
           </li>
         </ul>
-        <p style={{ margin: "0 0 28px", fontStyle: "italic" }}>
+        <p style={{ margin: "0 0 36px", fontStyle: "italic" }}>
           By signing below, I indicate my acceptance of this offer and agreement to the above terms
           and conditions.
         </p>
 
-        {/* Signatures Matching Template Footer */}
+        {/* Signatures: Employee Acceptance + Principal */}
         <div
           style={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "flex-end",
-            marginTop: "24px",
+            marginTop: "40px",
             fontFamily: "system-ui, sans-serif",
             gap: "24px",
           }}
         >
           <div style={{ textAlign: "center", width: "240px" }}>
-            <div style={{ height: "42px" }} />
+            <div style={{ height: "48px" }} />
             <div
               style={{
                 borderTop: "1.5px solid #334155",
@@ -527,13 +566,13 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
             >
               Signature: {employeeName}
             </div>
-            <div style={{ fontSize: "10px", color: "#64748b" }}>Candidate Acceptance</div>
+            <div style={{ fontSize: "10.5px", color: "#64748b" }}>Candidate Acceptance</div>
           </div>
 
           <div style={{ textAlign: "center", width: "240px" }}>
             <div
               style={{
-                height: "42px",
+                height: "48px",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
@@ -552,8 +591,8 @@ export default function OfferLetterDocument({ data }: OfferLetterDocumentProps) 
             >
               Signature: {issuedBy}
             </div>
-            <div style={{ fontSize: "10px", color: "#64748b" }}>
-              ST. JOHN&apos;S ENGLISH SCHOOL · Dankuni
+            <div style={{ fontSize: "10.5px", color: "#64748b" }}>
+              Principal · ST. JOHN&apos;S ENGLISH SCHOOL
             </div>
           </div>
         </div>
