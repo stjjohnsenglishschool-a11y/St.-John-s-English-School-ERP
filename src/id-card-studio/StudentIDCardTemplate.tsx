@@ -49,17 +49,6 @@ function getInitials(name: string): string {
     .toUpperCase()
 }
 
-function formatDobDisplay(rawDob?: string): string {
-  const v = (rawDob || '').trim()
-  if (!v) return '—'
-  // Convert ISO YYYY-MM-DD cleanly to DD-MM-YYYY or keep custom string as entered
-  const match = v.match(/^(\d{4})-(\d{2})-(\d{2})$/)
-  if (match) {
-    return `${match[3]}-${match[2]}-${match[1]}`
-  }
-  return v
-}
-
 function formatSessionDisplay(rawSession?: string): string {
   const v = (rawSession || '').trim()
   if (!v) return '2026 - 27'
@@ -159,7 +148,6 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
     : ''
 
   const displayRoll = (rollNo ?? selected?.rollNo ?? '').toString().trim() || '—'
-  const displayDob = formatDobDisplay(dateOfBirth ?? selected?.dateOfBirth)
   const displayMobile =
     (
       mobile ??
@@ -294,8 +282,8 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
           <path d="M 0 388 L 324 315 L 324 514 L 0 514 Z" fill="#f5f9ff" />
           <path d="M 0 432 L 324 358 L 324 445 L 0 480 Z" fill="#e2effd" opacity="0.55" />
 
-          {/* MIDDLE SKY-BLUE SCENIC ZONE (y=76..278) */}
-          <rect x="0" y="76" width="324" height="202" fill={`url(#${idSkyBg})`} />
+          {/* MIDDLE SKY-BLUE SCENIC ZONE (y=76..306) */}
+          <rect x="0" y="76" width="324" height="230" fill={`url(#${idSkyBg})`} />
 
           {/* Soft curving sky highlights */}
           <path
@@ -310,7 +298,7 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
           />
 
           {/* LEFT BACKGROUND SCENIC SILHOUETTE: School Building + Tree + Walking Students */}
-          <g opacity="0.58" transform="translate(0, 128)">
+          <g opacity="0.58" transform="translate(0, 150)">
             {/* Distant School Building */}
             <rect x="-4" y="16" width="66" height="62" fill="#9bc7ef" />
             <rect x="2" y="8" width="54" height="10" fill="#7cb2e6" />
@@ -338,7 +326,7 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
           </g>
 
           {/* Walking Student Silhouettes (Boy & Girl with Backpacks) */}
-          <g fill="#0c3a73" opacity="0.86" transform="translate(21, 183)">
+          <g fill="#0c3a73" opacity="0.86" transform="translate(18, 206)">
             {/* Boy Student */}
             <circle cx="10" cy="6" r="4" />
             <path d="M 6 11 L 14 11 L 15 26 L 13 38 L 10 38 L 9 27 L 6 38 L 3 38 L 5 24 Z" />
@@ -352,7 +340,7 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
           </g>
 
           {/* RIGHT BACKGROUND ILLUSTRATION: Books, Globe & Pencil Cup */}
-          <g transform="translate(255, 170)">
+          <g transform="translate(258, 194)">
             {/* Shadow oval on wave surface */}
             <ellipse cx="32" cy="60" rx="28" ry="3.5" fill="#073170" opacity="0.28" />
             {/* Bottom Green Book */}
@@ -411,17 +399,17 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
           {/* ROYAL BLUE SWEEPING WAVE BAND BELOW PHOTO ZONE */}
           {/* Subtle gold left edge trim under school feet */}
           <path
-            d="M -4 222 Q 78 238 160 226 Q 240 215 328 233 L 328 250 L -4 250 Z"
+            d="M -4 246 Q 78 262 160 250 Q 240 239 328 257 L 328 274 L -4 274 Z"
             fill={`url(#${idGoldH})`}
             opacity="0.95"
           />
           <path
-            d="M -4 227 Q 76 242 158 231 Q 242 219 328 236 L 328 282 L -4 282 Z"
+            d="M -4 251 Q 76 266 158 255 Q 242 243 328 260 L 328 306 L -4 306 Z"
             fill={`url(#${idBlueWave})`}
           />
           {/* Glossy blue highlight swoosh */}
           <path
-            d="M -4 245 Q 92 265 196 245 Q 272 231 328 243 L 328 282 L -4 282 Z"
+            d="M -4 269 Q 92 289 196 269 Q 272 255 328 267 L 328 306 L -4 306 Z"
             fill="#022052"
             opacity="0.72"
           />
@@ -516,7 +504,7 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
           </g>
 
           {/* LEFT & RIGHT LAUREL BRANCHES FLANKING STUDENT PHOTO FRAME */}
-          <g fill={`url(#${idGoldV})`} stroke="#8d5807" strokeWidth="0.4" transform="translate(-8, 18)">
+          <g fill={`url(#${idGoldV})`} stroke="#8d5807" strokeWidth="0.4" transform="translate(-14, 36)">
             {/* Left Photo Laurel */}
             <path
               d="M 101 206 Q 82 184 86 144"
@@ -536,7 +524,7 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
             <ellipse cx="93" cy="186" rx="2.7" ry="5" transform="rotate(4 93 186)" />
             <ellipse cx="97" cy="196" rx="2.6" ry="4.8" transform="rotate(-10 97 196)" />
           </g>
-          <g fill={`url(#${idGoldV})`} stroke="#8d5807" strokeWidth="0.4" transform="translate(332, 18) scale(-1, 1)">
+          <g fill={`url(#${idGoldV})`} stroke="#8d5807" strokeWidth="0.4" transform="translate(338, 36) scale(-1, 1)">
             {/* Right Photo Laurel (Mirrored) */}
             <path
               d="M 101 206 Q 82 184 86 144"
@@ -774,11 +762,11 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
       <div
         style={{
           position: 'absolute',
-          top: '98px',
+          top: '96px',
           left: '50%',
           transform: 'translateX(-50%)',
-          width: '124px',
-          height: '144px',
+          width: '136px',
+          height: '170px',
           borderRadius: '14px',
           padding: '2px',
           background: 'linear-gradient(145deg, #fff0a3 0%, #e0a72b 50%, #9c6408 100%)',
@@ -873,10 +861,10 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
       <div
         style={{
           position: 'absolute',
-          top: '243px',
+          top: '268px',
           left: '10px',
           right: '10px',
-          height: '35px',
+          height: '36px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -918,14 +906,14 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
         )}
       </div>
 
-      {/* GOLD-BORDERED WHITE DETAILS BOX (4 Exact Rows: Roll No., DOB, Mobile, Session) */}
+      {/* GOLD-BORDERED WHITE DETAILS BOX (3 Exact Rows: Roll No., Mobile, Session) */}
       <div
         style={{
           position: 'absolute',
-          top: '279px',
+          top: '306px',
           left: '11px',
           right: '11px',
-          height: '122px',
+          height: '96px',
           borderRadius: '13px',
           padding: '2px',
           background: 'linear-gradient(135deg, #c98812 0%, #ffe98a 50%, #bd7e0e 100%)',
@@ -962,7 +950,7 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
             }}
           />
 
-          {/* 4 Structured Info Rows */}
+          {/* 3 Structured Info Rows */}
           {[
             {
               key: 'roll',
@@ -972,16 +960,6 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
                 <svg viewBox="0 0 24 24" width="12.5" height="12.5" fill="#ffffff">
                   <path d="M12 3L1 9l11 6 9-4.91V17h2V9L12 3z" />
                   <path d="M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82z" />
-                </svg>
-              ),
-            },
-            {
-              key: 'dob',
-              label: 'DOB',
-              value: displayDob,
-              icon: (
-                <svg viewBox="0 0 24 24" width="12" height="12" fill="#ffffff">
-                  <path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h4v4H7zm6 0h4v2h-4zm0 4h4v2h-4z" />
                 </svg>
               ),
             },
@@ -1014,7 +992,7 @@ export const StudentIDCardTemplate: React.FC<StudentIDCardTemplateProps> = ({
                 display: 'grid',
                 gridTemplateColumns: '91px 12px 1fr',
                 alignItems: 'center',
-                height: '25px',
+                height: '26px',
               }}
             >
               {/* Dark Navy Icon Square + Bold Label */}
