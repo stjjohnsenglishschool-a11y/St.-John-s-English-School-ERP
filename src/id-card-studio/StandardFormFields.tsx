@@ -3,8 +3,16 @@ import { Upload } from 'lucide-react'
 
 type StandardFormFieldsProps = {
   cardType: 'student' | 'employee'
+  studentName?: string
+  setStudentName?: (val: string) => void
   className: string
   setClassName: (val: string) => void
+  rollNo?: string
+  setRollNo?: (val: string) => void
+  dateOfBirth?: string
+  setDateOfBirth?: (val: string) => void
+  mobile?: string
+  setMobile?: (val: string) => void
   designation: string
   setDesignation: (val: string) => void
   department: string
@@ -20,8 +28,16 @@ type StandardFormFieldsProps = {
 
 export const StandardFormFields: React.FC<StandardFormFieldsProps> = ({
   cardType,
+  studentName,
+  setStudentName,
   className,
   setClassName,
+  rollNo,
+  setRollNo,
+  dateOfBirth,
+  setDateOfBirth,
+  mobile,
+  setMobile,
   designation,
   setDesignation,
   department,
@@ -34,14 +50,72 @@ export const StandardFormFields: React.FC<StandardFormFieldsProps> = ({
   return (
     <>
       {cardType === 'student' ? (
-        <label>
-          Class Name / Grade
-          <input
-            value={className}
-            onChange={(e) => setClassName(e.target.value)}
-            placeholder="e.g. CLASS VIII"
-          />
-        </label>
+        <>
+          {setStudentName && (
+            <label>
+              Student Full Name
+              <input
+                value={studentName || ''}
+                onChange={(e) => setStudentName(e.target.value)}
+                placeholder="e.g. AADITRI DAS"
+              />
+            </label>
+          )}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '10px',
+            }}
+          >
+            <label>
+              Class Name / Grade
+              <input
+                value={className}
+                onChange={(e) => setClassName(e.target.value)}
+                placeholder="e.g. CLASS IV"
+              />
+            </label>
+            {setRollNo && (
+              <label>
+                Roll No.
+                <input
+                  value={rollNo || ''}
+                  onChange={(e) => setRollNo(e.target.value)}
+                  placeholder="e.g. 4"
+                />
+              </label>
+            )}
+          </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '10px',
+            }}
+          >
+            {setDateOfBirth && (
+              <label>
+                Date of Birth (DOB)
+                <input
+                  value={dateOfBirth || ''}
+                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  placeholder="YYYY-MM-DD"
+                />
+              </label>
+            )}
+            {setMobile && (
+              <label>
+                Mobile Number
+                <input
+                  value={mobile || ''}
+                  onChange={(e) => setMobile(e.target.value)}
+                  placeholder="e.g. 9876543210"
+                />
+              </label>
+            )}
+          </div>
+        </>
       ) : (
         <>
           <label>

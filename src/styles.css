@@ -61,12 +61,12 @@ main>footer{padding:22px 3px;color:#909cad;display:flex;justify-content:space-be
 .id-body-portrait{padding:10px 14px 8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;flex:1;min-height:0}
 .student-photo-portrait{width:126px;height:152px;border-radius:10px;border:2.5px solid #cbdbe9;background:#edf3f8;color:#7a8a9a;display:grid;place-items:center;overflow:hidden;font-size:14px;font-weight:800;box-shadow:0 6px 14px rgba(15,35,60,.12);margin-bottom:4px;flex-shrink:0}
 .student-photo-portrait img{width:100%;height:100%;object-fit:cover}
-.id-name-portrait{margin:2px 0 2px;font:800 17.5px/1.2 'Manrope';color:#102842;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.id-role-tag{display:inline-block;padding:2.5px 12px;border-radius:5px;background:#e9f2fd;color:var(--blue);font-size:9.5px;font-weight:800;letter-spacing:.5px;margin-bottom:4px}
+.id-name-portrait{margin:2px 0 2px;font:800 17.5px/1.4 'Manrope';color:#102842;text-align:center;max-width:100%;padding-bottom:2px;white-space:nowrap}
+.id-role-tag{display:inline-block;padding:2.5px 12px;border-radius:5px;background:#e9f2fd;color:var(--blue);font-size:9.5px;font-weight:800;letter-spacing:.5px;line-height:1.4;margin-bottom:4px}
 .id-details-portrait{width:100%;margin-top:0}
-.id-details-portrait dl{margin:0;display:grid;grid-template-columns:82px 1fr;row-gap:4.5px;font-size:10.5px;line-height:1.4;padding:7px 12px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0}
-.id-details-portrait dt{color:#64748b;font-weight:600}
-.id-details-portrait dd{margin:0;font-weight:800;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.id-details-portrait dl{margin:0;display:grid;grid-template-columns:82px 1fr;row-gap:4.5px;font-size:10.5px;line-height:1.45;padding:7px 12px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0}
+.id-details-portrait dt{color:#64748b;font-weight:600;line-height:1.45}
+.id-details-portrait dd{margin:0;font-weight:800;color:#0f172a;line-height:1.45;padding-bottom:1px;white-space:nowrap}
 
 /* Portrait Footer styling */
 .id-footer-portrait{padding:8px 12px 9px;background:#f8fafc;border-top:1px solid #e2e8f0;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:auto;flex-shrink:0}
