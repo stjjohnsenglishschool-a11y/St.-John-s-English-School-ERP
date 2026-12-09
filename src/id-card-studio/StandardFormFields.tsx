@@ -5,8 +5,12 @@ type StandardFormFieldsProps = {
   cardType: 'student' | 'employee'
   studentName?: string
   setStudentName?: (val: string) => void
+  admissionNo?: string
+  setAdmissionNo?: (val: string) => void
   className: string
   setClassName: (val: string) => void
+  section?: string
+  setSection?: (val: string) => void
   rollNo?: string
   setRollNo?: (val: string) => void
   dateOfBirth?: string
@@ -30,8 +34,12 @@ export const StandardFormFields: React.FC<StandardFormFieldsProps> = ({
   cardType,
   studentName,
   setStudentName,
+  admissionNo,
+  setAdmissionNo,
   className,
   setClassName,
+  section,
+  setSection,
   rollNo,
   setRollNo,
   dateOfBirth,
@@ -51,31 +59,60 @@ export const StandardFormFields: React.FC<StandardFormFieldsProps> = ({
     <>
       {cardType === 'student' ? (
         <>
-          {setStudentName && (
-            <label>
-              Student Full Name
-              <input
-                value={studentName || ''}
-                onChange={(e) => setStudentName(e.target.value)}
-                placeholder="e.g. AADITRI DAS"
-              />
-            </label>
-          )}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
+              gridTemplateColumns: '1.35fr 1fr',
               gap: '10px',
             }}
           >
+            {setStudentName && (
+              <label>
+                Student Full Name
+                <input
+                  value={studentName || ''}
+                  onChange={(e) => setStudentName(e.target.value)}
+                  placeholder="e.g. ASTHA RANI"
+                />
+              </label>
+            )}
+            {setAdmissionNo && (
+              <label>
+                Admission No. / ID
+                <input
+                  value={admissionNo || ''}
+                  onChange={(e) => setAdmissionNo(e.target.value)}
+                  placeholder="e.g. ADM-2026-080"
+                />
+              </label>
+            )}
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1.2fr 0.8fr 0.8fr',
+              gap: '8px',
+            }}
+          >
             <label>
-              Class Name / Grade
+              Class Name
               <input
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
                 placeholder="e.g. CLASS IV"
               />
             </label>
+            {setSection && (
+              <label>
+                Section
+                <input
+                  value={section || ''}
+                  onChange={(e) => setSection(e.target.value)}
+                  placeholder="e.g. A"
+                />
+              </label>
+            )}
             {setRollNo && (
               <label>
                 Roll No.
@@ -87,6 +124,7 @@ export const StandardFormFields: React.FC<StandardFormFieldsProps> = ({
               </label>
             )}
           </div>
+
           <div
             style={{
               display: 'grid',

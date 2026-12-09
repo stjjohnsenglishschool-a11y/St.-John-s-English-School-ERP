@@ -48,7 +48,7 @@ main>footer{padding:22px 3px;color:#909cad;display:flex;justify-content:space-be
 .login{width:min(430px,100%);padding:30px;border-radius:18px;background:#fff;text-align:center;position:relative;box-shadow:var(--shadow-md)}.login img{width:76px;height:76px;object-fit:contain}.login-close{position:absolute;right:14px;top:14px}.login h2{margin:7px 0 2px;color:#17334f;font:800 23px 'Manrope'}.login>p{margin:0 0 17px;color:#7d8a9b;font-size:13px}.login label{margin:12px 0;color:#4d6074;display:grid;gap:6px;text-align:left;font-size:12px;font-weight:700}.login-button{width:100%;height:42px;margin-top:15px;border:0;border-radius:10px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:800}.login-button svg{width:16px}.login>small{margin-top:10px;color:#929dab;display:block;font-size:10px}
 
 /* ID card studio */
-.studio{display:grid;grid-template-columns:minmax(310px,430px) 1fr;gap:18px}.studio-panel,.preview-stage{padding:24px;border:1px solid var(--line);border-radius:17px;background:#fff;box-shadow:var(--shadow-sm)}.studio-panel h2{margin:6px 0;color:#18344f;font:800 23px 'Manrope'}.studio-panel>p{margin:0;color:#77869a;font-size:13px}.studio-panel label{margin-top:15px;color:#485b70;display:grid;gap:7px;font-size:12px;font-weight:700}.studio-panel select,.studio-panel input{width:100%;padding:11px;border:1px solid #d8e1eb;border-radius:9px;background:#fff;font-size:13px}.photo-upload{padding:14px!important;border:1px dashed #8eadd2;border-radius:10px;color:var(--blue)!important;background:#f7faff;display:flex!important;align-items:center;gap:8px!important;cursor:pointer}.photo-upload svg{width:17px}.photo-upload input{display:none}.studio-actions{margin-top:19px;display:flex;flex-wrap:wrap;gap:7px}.studio-actions button{height:38px;padding:0 11px;border:1px solid #d8e1eb;border-radius:9px;background:#fff;color:#4f6277;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800}.studio-actions button.primary{border-color:var(--blue);background:var(--blue);color:#fff}.studio-actions svg{width:14px}.preview-stage{min-width:0;background:radial-gradient(circle at 50% 40%,#fff,#eaf0f7);display:grid;place-items:center;padding:24px}
+.studio{display:grid;grid-template-columns:minmax(360px,520px) 1fr;gap:18px;align-items:start}.studio-panel,.preview-stage{padding:22px;border:1px solid var(--line);border-radius:17px;background:#fff;box-shadow:var(--shadow-sm)}.studio-panel h2{margin:6px 0;color:#18344f;font:800 23px 'Manrope'}.studio-panel>p{margin:0;color:#77869a;font-size:13px}.studio-panel label{margin-top:12px;color:#485b70;display:grid;gap:6px;font-size:12px;font-weight:700}.studio-panel select,.studio-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]){width:100%;padding:9px 11px;border:1px solid #d8e1eb;border-radius:9px;background:#fff;font-size:13px;color:#17243b}.photo-upload{padding:14px!important;border:1px dashed #8eadd2;border-radius:10px;color:var(--blue)!important;background:#f7faff;display:flex!important;align-items:center;gap:8px!important;cursor:pointer}.photo-upload svg{width:17px}.photo-upload input{display:none}.studio-actions{margin-top:16px;display:flex;flex-wrap:wrap;gap:7px}.studio-actions button{height:38px;padding:0 12px;border:1px solid #d8e1eb;border-radius:9px;background:#fff;color:#4f6277;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;white-space:nowrap}.studio-actions button.primary{border-color:var(--blue);background:var(--blue);color:#fff}.studio-actions svg{width:14px}.preview-stage{min-width:0;background:radial-gradient(circle at 50% 40%,#fff,#eaf0f7);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;position:sticky;top:148px}
 
 /* Portrait ID Card Standard: 54mm x 85.6mm (CR80) */
 .id-card{width:324px;min-height:524px;height:524px;border-radius:14px;background:#fff;box-shadow:0 22px 55px rgba(16,42,71,.27);color:#173451;position:relative;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box}
@@ -183,8 +183,7 @@ main>footer{padding:22px 3px;color:#909cad;display:flex;justify-content:space-be
   #printable-fee-receipt,
   #printable-salary-slip,
   #printable-letter,
-  .printable-content,
-  .id-card {
+  .printable-content {
     display: block !important;
     visibility: visible !important;
     opacity: 1 !important;
@@ -256,22 +255,30 @@ main>footer{padding:22px 3px;color:#909cad;display:flex;justify-content:space-be
   /* ID Card Studio printing optimization */
   .preview-stage {
     background: none !important;
+    border: none !important;
+    box-shadow: none !important;
     padding: 0 !important;
-    display: block !important;
+    display: flex !important;
+    justify-content: center !important;
     overflow: visible !important;
   }
 
   .id-card {
     box-shadow: none !important;
-    border: 1px solid #94a3b8 !important;
+    border: none !important;
     transform: none !important;
     margin: 0 auto !important;
+    padding: 0 !important;
     page-break-inside: avoid;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
-  img {
-    max-width: 100% !important;
-    object-fit: contain !important;
+  .id-card-student-template {
+    width: 324px !important;
+    height: 514px !important;
+    min-width: 324px !important;
+    min-height: 514px !important;
   }
 
   .offer-pdf-doc {

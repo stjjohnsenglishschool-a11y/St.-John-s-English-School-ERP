@@ -1,34 +1,56 @@
-import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react'
+import { ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Camera,
+  CheckSquare,
   Download,
+  FileArchive,
+  FileSpreadsheet,
+  GraduationCap,
+  Layers,
+  Loader2,
   Printer,
+  RotateCcw,
   Save,
+  Search,
+  ShieldCheck,
+  Square,
   Upload,
   UserCheck,
-  GraduationCap,
-  ShieldCheck,
-  Camera,
   Users,
+  X,
 } from 'lucide-react'
-import html2canvas from 'html2canvas'
-import { jsPDF } from 'jspdf'
-import QRCode from 'qrcode'
 import {
   supabase,
   logActivity,
   uploadToSupabaseStorage,
   resilientUpsert,
 } from './lib/supabase'
-import { isInactiveOrExitedEmployee, isInactiveOrExitedStudent } from './lib/statusRules'
 import {
-  DEFAULT_SIGNATORY_SVG,
-} from './lib/signatureData'
+  isInactiveOrExitedEmployee,
+  isInactiveOrExitedStudent,
+} from './lib/statusRules'
+import { getCurrentAcademicYear } from './lib/academicYear'
+import { DEFAULT_SIGNATORY_SVG } from './lib/signatureData'
 import DigitalVerificationModal, {
   VerificationData,
 } from './components/DigitalVerificationModal'
 import QRScannerModal from './components/QRScannerModal'
 
-import { Person } from './id-card-studio/types'
+import { Person, SchoolCardSettings } from './id-card-studio/types'
+import {
+  DEFAULT_SCHOOL_SETTINGS,
+  loadSchoolCardSettings,
+} from './id-card-studio/schoolSettings'
+import {
+  BulkProgressUpdate,
+  generateBulkA4PdfBlob,
+  generateBulkZipBlob,
+  generateEscortCardPdfBlob,
+  generateSingleCardPdfBlob,
+  generateVerificationQrDataUrl,
+  RenderCardImageOptions,
+  triggerBlobDownload,
+} from './id-card-studio/cardExport'
 import { EscortFormFields } from './id-card-studio/EscortFormFields'
 import { StandardFormFields } from './id-card-studio/StandardFormFields'
 import { SignatoryCustomizer } from './id-card-studio/SignatoryCustomizer'
@@ -36,6 +58,46 @@ import { EscortCardPreview } from './id-card-studio/EscortCardPreview'
 import { StandardCardPreview } from './id-card-studio/StandardCardPreview'
 
 export type { Person }
+
+type SearchFieldScope =
+  | 'all'
+  | 'name'
+  | 'student_id'
+  | 'admission_no'
+  | 'class_name'
+  | 'section'
+  | 'roll_no'
+
+const CLASS_ORDER = [
+  'PG',
+  'PRE-NURSERY',
+  'NURSERY',
+  'LKG',
+  'UKG',
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+]
+
+function classSortRank(rawClass: string): number {
+  const norm = rawClass.trim().toUpperCase().replace(/^CLASS\s+/, '')
+  const idx = CLASS_ORDER.indexOf(norm)
+  return idx >= 0 ? idx : 100 + norm.charCodeAt(0)
+}
+
+function getDefaultSessionLabel(): string {
+  const current = getCurrentAcademicYear() // e.g. 2026-27
+  return current.replace(/^(\d{4})-(\d{2})$/, '$1 - $2')
+}
 
 export default function IDCardStudio({
   setToast,
@@ -61,12 +123,30 @@ export default function IDCardStudio({
   >('all')
 
   const [people, setPeople] = useState<Person[]>([])
+  const [loadingRecords, setLoadingRecords] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState('')
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
 
-  // Student / General fields
+  // Search & Filtering
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchScope, setSearchScope] = useState<SearchFieldScope>('all')
+  const [classFilter, setClassFilter] = useState('ALL')
+  const [sectionFilter, setSectionFilter] = useState('ALL')
+
+  // School settings from database / local settings
+  const [schoolSettings, setSchoolSettings] = useState<SchoolCardSettings>(
+    DEFAULT_SCHOOL_SETTINGS
+  )
+
+  // Editable form state for active card
   const [studentName, setStudentName] = useState('')
+  const [admissionNo, setAdmissionNo] = useState('')
   const [className, setClassName] = useState('')
+  const [section, setSection] = useState('')
   const [rollNo, setRollNo] = useState('')
+  const [dateOfBirth, setDateOfBirth] = useState('')
+  const [mobile, setMobile] = useState('')
   const [designation, setDesignation] = useState('')
   const [department, setDepartment] = useState('')
   const [photoUrl, setPhotoUrl] = useState('')
@@ -84,13 +164,13 @@ export default function IDCardStudio({
   const [motherPhotoPreview, setMotherPhotoPreview] = useState('')
 
   // Signatory & Validation
-  const [signatureUrl, setSignatureUrl] = useState<string>(
-    DEFAULT_SIGNATORY_SVG
-  )
+  const [signatureUrl, setSignatureUrl] = useState<string>(DEFAULT_SIGNATORY_SVG)
   const [signaturePreview, setSignaturePreview] = useState('')
-  const [expiry, setExpiry] = useState('2026 - 27')
+  const [expiry, setExpiry] = useState<string>(getDefaultSessionLabel)
   const [qr, setQr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [bulkProgress, setBulkProgress] = useState<BulkProgressUpdate | null>(null)
+  const [activeEditorOpen, setActiveEditorOpen] = useState(false)
   const [uploadingTarget, setUploadingTarget] = useState<
     'student' | 'father' | 'mother' | null
   >(null)
@@ -103,28 +183,40 @@ export default function IDCardStudio({
   const fatherFileRef = useRef<HTMLInputElement>(null)
   const motherFileRef = useRef<HTMLInputElement>(null)
 
-  // Load records from Supabase, Escort Card table, and Local Storage
+  // Load dynamic school settings
   useEffect(() => {
-    if (!supabase) return
+    loadSchoolCardSettings()
+      .then((settings) => setSchoolSettings(settings))
+      .catch(() => {})
+  }, [])
 
-    if (cardType === 'student' || cardType === 'escort') {
-      Promise.all([
-        supabase
-          .from('student_master')
-          .select(
-            'student_id,admission_no,roll_no,full_name,date_of_birth,mobile_primary,class_name,student_photo_url,father_name,father_mobile,father_whatsapp,mother_name,mother_mobile,mother_whatsapp,emergency_contact_name,emergency_contact_phone,document_url,student_status,is_active'
-          )
-          .order('full_name'),
-        supabase.from('escort_card').select('*'),
-      ]).then(([studentsRes, escortRes]) => {
-        if (studentsRes.error) {
-          setToast(studentsRes.error.message)
-          return
+  // Load student or staff records from Supabase (with localStorage fallback if offline)
+  const fetchDirectory = useCallback(async () => {
+    setLoadingRecords(true)
+    setLoadError(null)
+    try {
+      if (cardType === 'student' || cardType === 'escort') {
+        let rawStudents: any[] = []
+        let escortRows: any[] = []
+
+        if (supabase) {
+          const [studentsRes, escortRes] = await Promise.all([
+            supabase
+              .from('student_master')
+              .select(
+                'student_id,admission_no,roll_no,academic_year,class_name,section,full_name,date_of_birth,gender,blood_group,mobile_primary,student_email,student_photo_url,father_name,father_mobile,father_whatsapp,mother_name,mother_mobile,mother_whatsapp,emergency_contact_name,emergency_contact_phone,address,permanent_address,document_url,student_status,is_active'
+              )
+              .order('full_name'),
+            supabase.from('escort_card').select('*'),
+          ])
+
+          if (studentsRes.error) {
+            throw new Error(studentsRes.error.message)
+          }
+          rawStudents = studentsRes.data || []
+          escortRows = escortRes.data || []
         }
 
-        const escortRows = escortRes.data || []
-
-        // Load local extra cache
         let allExtra: Record<string, any> = {}
         try {
           allExtra = JSON.parse(
@@ -132,7 +224,6 @@ export default function IDCardStudio({
           )
         } catch {}
 
-        // Load local student master cache if present
         let localMasterList: any[] = []
         try {
           const cached =
@@ -141,153 +232,282 @@ export default function IDCardStudio({
           if (cached) localMasterList = JSON.parse(cached)
         } catch {}
 
-        const list: Person[] = (studentsRes.data || [])
+        if (rawStudents.length === 0 && localMasterList.length > 0) {
+          rawStudents = localMasterList
+        }
+
+        const list: Person[] = rawStudents
           .filter((s) => !isInactiveOrExitedStudent(s))
           .map((s) => {
-          const extra =
-            allExtra[s.student_id] || allExtra[s.admission_no] || allExtra[s.full_name] || {}
+            const extra =
+              allExtra[s.student_id] ||
+              allExtra[s.admission_no] ||
+              allExtra[s.full_name] ||
+              {}
 
-          // Find local master match
-          const localMatch = localMasterList.find(
-            (lm: any) =>
-              lm.admission_no === s.admission_no ||
-              lm.student_id === s.student_id ||
-              lm.full_name === s.full_name
-          )
+            const localMatch = localMasterList.find(
+              (lm: any) =>
+                (lm.admission_no && lm.admission_no === s.admission_no) ||
+                (lm.student_id && lm.student_id === s.student_id) ||
+                (lm.full_name && lm.full_name === s.full_name)
+            )
 
-          // Find escort_card match from Supabase
-          const fatherEscort = escortRows.find(
-            (er: any) =>
-              (er.student_name === s.full_name ||
-                er.student_name?.toLowerCase() === s.full_name?.toLowerCase()) &&
-              (er.relation === 'Father' || er.relation?.toLowerCase() === 'father')
-          )
-          const motherEscort = escortRows.find(
-            (er: any) =>
-              (er.student_name === s.full_name ||
-                er.student_name?.toLowerCase() === s.full_name?.toLowerCase()) &&
-              (er.relation === 'Mother' || er.relation?.toLowerCase() === 'mother')
-          )
+            const fatherEscort = escortRows.find(
+              (er: any) =>
+                er.student_name?.toLowerCase() === s.full_name?.toLowerCase() &&
+                er.relation?.toLowerCase() === 'father'
+            )
+            const motherEscort = escortRows.find(
+              (er: any) =>
+                er.student_name?.toLowerCase() === s.full_name?.toLowerCase() &&
+                er.relation?.toLowerCase() === 'mother'
+            )
 
-          // Document URL JSON fallback
-          let docParsed: any = {}
-          if (s.document_url && typeof s.document_url === 'string' && s.document_url.startsWith('{')) {
-            try {
-              docParsed = JSON.parse(s.document_url)
-            } catch {}
-          }
+            let docParsed: any = {}
+            if (
+              s.document_url &&
+              typeof s.document_url === 'string' &&
+              s.document_url.startsWith('{')
+            ) {
+              try {
+                docParsed = JSON.parse(s.document_url)
+              } catch {}
+            }
 
-          const resolvedFatherPhoto =
-            extra.fatherPhotoUrl ||
-            extra.father_photo_url ||
-            fatherEscort?.photo_url ||
-            docParsed.father_photo_url ||
-            docParsed.fatherPhotoUrl ||
-            localMatch?.father_photo_url ||
-            localMatch?.father_photo ||
-            ''
+            const resolvedClass = (s.class_name || localMatch?.class_name || '').trim()
+            const resolvedSection = (s.section || localMatch?.section || '').trim()
 
-          const resolvedMotherPhoto =
-            extra.motherPhotoUrl ||
-            extra.mother_photo_url ||
-            motherEscort?.photo_url ||
-            docParsed.mother_photo_url ||
-            docParsed.motherPhotoUrl ||
-            localMatch?.mother_photo_url ||
-            localMatch?.mother_photo ||
-            ''
-
-          const resolvedFatherName =
-            extra.fatherName ||
-            s.father_name ||
-            fatherEscort?.escort_name ||
-            localMatch?.father_name ||
-            ''
-
-          const resolvedFatherContact =
-            extra.fatherContact ||
-            s.father_mobile ||
-            s.father_whatsapp ||
-            fatherEscort?.mobile ||
-            localMatch?.father_mobile ||
-            ''
-
-          const resolvedMotherName =
-            extra.motherName ||
-            s.mother_name ||
-            motherEscort?.escort_name ||
-            localMatch?.mother_name ||
-            ''
-
-          const resolvedMotherContact =
-            extra.motherContact ||
-            s.mother_mobile ||
-            s.mother_whatsapp ||
-            motherEscort?.mobile ||
-            localMatch?.mother_mobile ||
-            ''
-
-          return {
-            id: s.student_id,
-            code: s.admission_no,
-            fullName: s.full_name,
-            secondaryInfo: s.class_name ? `Class ${s.class_name}` : undefined,
-            dateOfBirth: s.date_of_birth,
-            mobile: s.mobile_primary,
-            photoUrl:
-              extra.studentPhotoUrl ||
-              s.student_photo_url ||
-              localMatch?.student_photo_url ||
-              '',
-            type: 'student',
-            className: s.class_name,
-            rollNo: s.roll_no,
-            fatherName: resolvedFatherName,
-            fatherContact: resolvedFatherContact,
-            fatherPhotoUrl: resolvedFatherPhoto,
-            motherName: resolvedMotherName,
-            motherContact: resolvedMotherContact,
-            motherPhotoUrl: resolvedMotherPhoto,
-          }
-        })
+            return {
+              id: String(s.student_id || s.admission_no || s.full_name),
+              code: String(s.admission_no || s.student_id || ''),
+              fullName: String(s.full_name || '').trim(),
+              secondaryInfo: resolvedClass
+                ? resolvedSection
+                  ? `${resolvedClass} (${resolvedSection})`
+                  : resolvedClass
+                : undefined,
+              dateOfBirth: s.date_of_birth || localMatch?.date_of_birth || '',
+              mobile:
+                s.mobile_primary ||
+                s.father_mobile ||
+                s.mother_mobile ||
+                localMatch?.mobile_primary ||
+                '',
+              photoUrl:
+                extra.studentPhotoUrl ||
+                s.student_photo_url ||
+                localMatch?.student_photo_url ||
+                '',
+              type: 'student',
+              className: resolvedClass,
+              section: resolvedSection,
+              rollNo: s.roll_no != null ? String(s.roll_no) : '',
+              bloodGroup: s.blood_group || localMatch?.blood_group || '',
+              gender: s.gender || localMatch?.gender || '',
+              address:
+                s.address ||
+                s.permanent_address ||
+                localMatch?.address ||
+                '',
+              academicYear: s.academic_year || localMatch?.academic_year || '',
+              emergencyPhone:
+                s.emergency_contact_phone ||
+                s.mobile_primary ||
+                s.father_mobile ||
+                '',
+              fatherName:
+                extra.fatherName ||
+                s.father_name ||
+                fatherEscort?.escort_name ||
+                localMatch?.father_name ||
+                '',
+              fatherContact:
+                extra.fatherContact ||
+                s.father_mobile ||
+                s.father_whatsapp ||
+                fatherEscort?.mobile ||
+                localMatch?.father_mobile ||
+                '',
+              fatherPhotoUrl:
+                extra.fatherPhotoUrl ||
+                extra.father_photo_url ||
+                fatherEscort?.photo_url ||
+                docParsed.father_photo_url ||
+                docParsed.fatherPhotoUrl ||
+                localMatch?.father_photo_url ||
+                '',
+              motherName:
+                extra.motherName ||
+                s.mother_name ||
+                motherEscort?.escort_name ||
+                localMatch?.mother_name ||
+                '',
+              motherContact:
+                extra.motherContact ||
+                s.mother_mobile ||
+                s.mother_whatsapp ||
+                motherEscort?.mobile ||
+                localMatch?.mother_mobile ||
+                '',
+              motherPhotoUrl:
+                extra.motherPhotoUrl ||
+                extra.mother_photo_url ||
+                motherEscort?.photo_url ||
+                docParsed.mother_photo_url ||
+                docParsed.motherPhotoUrl ||
+                localMatch?.mother_photo_url ||
+                '',
+            }
+          })
 
         setPeople(list)
-        if (list.length > 0 && !selectedId) {
-          setSelectedId(list[0].id)
-        }
-      })
-    } else {
-      supabase
-        .from('employee_master')
-        .select(
-          'emp_id,emp_code,first_name,last_name,designation,department,mobile_primary,employee_photo_url,employment_status,is_active'
+        setCheckedIds(new Set())
+        setSelectedId((prev) =>
+          prev && list.some((p) => p.id === prev) ? prev : list[0]?.id || ''
         )
-        .order('first_name')
-        .then(({ data, error }) => {
-          if (error) {
-            setToast(error.message)
-          } else {
-            const list: Person[] = (data || [])
-              .filter((e) => !isInactiveOrExitedEmployee(e))
-              .map((e) => ({
-              id: e.emp_id,
-              code: e.emp_code,
-              fullName: `${e.first_name || ''} ${e.last_name || ''}`.trim(),
-              secondaryInfo: e.designation || e.department,
-              mobile: e.mobile_primary,
-              photoUrl: e.employee_photo_url,
-              type: 'employee',
-              designation: e.designation,
-              department: e.department,
-            }))
-            setPeople(list)
-            if (list.length > 0 && !selectedId) {
-              setSelectedId(list[0].id)
-            }
-          }
-        })
+      } else {
+        if (!supabase) {
+          setPeople([])
+          setLoadingRecords(false)
+          return
+        }
+        const { data, error } = await supabase
+          .from('employee_master')
+          .select(
+            'emp_id,emp_code,first_name,last_name,designation,department,mobile_primary,employee_photo_url,employment_status,is_active'
+          )
+          .order('first_name')
+
+        if (error) throw new Error(error.message)
+
+        const list: Person[] = (data || [])
+          .filter((e) => !isInactiveOrExitedEmployee(e))
+          .map((e) => ({
+            id: e.emp_id,
+            code: e.emp_code,
+            fullName: `${e.first_name || ''} ${e.last_name || ''}`.trim(),
+            secondaryInfo: e.designation || e.department,
+            mobile: e.mobile_primary,
+            photoUrl: e.employee_photo_url,
+            type: 'employee',
+            designation: e.designation,
+            department: e.department,
+          }))
+
+        setPeople(list)
+        setCheckedIds(new Set())
+        setSelectedId((prev) =>
+          prev && list.some((p) => p.id === prev) ? prev : list[0]?.id || ''
+        )
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to load records from database'
+      setLoadError(msg)
+      setToast(msg)
+    } finally {
+      setLoadingRecords(false)
     }
   }, [cardType, setToast])
+
+  useEffect(() => {
+    setSearchQuery('')
+    setSearchScope('all')
+    setClassFilter('ALL')
+    setSectionFilter('ALL')
+    fetchDirectory()
+  }, [fetchDirectory])
+
+  // Unique sorted Class and Section filter options
+  const availableClasses = useMemo(() => {
+    const set = new Set<string>()
+    people.forEach((p) => {
+      if (p.className) set.add(p.className.trim())
+    })
+    return Array.from(set).sort((a, b) => {
+      const diff = classSortRank(a) - classSortRank(b)
+      return diff !== 0 ? diff : a.localeCompare(b)
+    })
+  }, [people])
+
+  const availableSections = useMemo(() => {
+    const set = new Set<string>()
+    people.forEach((p) => {
+      if (classFilter === 'ALL' || (p.className || '').trim() === classFilter) {
+        if (p.section) set.add(p.section.trim())
+      }
+    })
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [people, classFilter])
+
+  // Real-time case-insensitive combined search + Class/Section filters
+  const filteredPeople = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return people.filter((p) => {
+      if (
+        classFilter !== 'ALL' &&
+        (p.className || '').trim().toLowerCase() !== classFilter.toLowerCase()
+      ) {
+        return false
+      }
+      if (
+        sectionFilter !== 'ALL' &&
+        (p.section || '').trim().toLowerCase() !== sectionFilter.toLowerCase()
+      ) {
+        return false
+      }
+      if (!q) return true
+
+      const nameMatch = (p.fullName || '').toLowerCase().includes(q)
+      const idMatch = (p.id || '').toLowerCase().includes(q)
+      const admMatch = (p.code || '').toLowerCase().includes(q)
+      const clsMatch = (p.className || '').toLowerCase().includes(q)
+      const secMatch = (p.section || '').toLowerCase().includes(q)
+      const rollMatch = (p.rollNo || '').toLowerCase().includes(q)
+      const staffMatch =
+        (p.designation || '').toLowerCase().includes(q) ||
+        (p.department || '').toLowerCase().includes(q)
+
+      switch (searchScope) {
+        case 'name':
+          return nameMatch
+        case 'student_id':
+          return idMatch
+        case 'admission_no':
+          return admMatch
+        case 'class_name':
+          return clsMatch
+        case 'section':
+          return secMatch
+        case 'roll_no':
+          return rollMatch
+        case 'all':
+        default:
+          return (
+            nameMatch ||
+            idMatch ||
+            admMatch ||
+            clsMatch ||
+            secMatch ||
+            rollMatch ||
+            staffMatch
+          )
+      }
+    })
+  }, [people, searchQuery, searchScope, classFilter, sectionFilter])
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    searchScope !== 'all' ||
+    classFilter !== 'ALL' ||
+    sectionFilter !== 'ALL'
+
+  const resetFilters = () => {
+    setSearchQuery('')
+    setSearchScope('all')
+    setClassFilter('ALL')
+    setSectionFilter('ALL')
+  }
 
   const selected = useMemo(
     () => people.find((p) => p.id === selectedId),
@@ -297,14 +517,27 @@ export default function IDCardStudio({
   useEffect(() => {
     if (selected) {
       setStudentName(selected.fullName || '')
+      setAdmissionNo(selected.code || '')
       setClassName(selected.className || '')
+      setSection(selected.section || '')
       setRollNo(selected.rollNo || '')
+      setDateOfBirth(selected.dateOfBirth || '')
+      setMobile(
+        selected.mobile ||
+          selected.fatherContact ||
+          selected.motherContact ||
+          ''
+      )
       setDesignation(selected.designation || '')
       setDepartment(selected.department || '')
       setPhotoUrl(selected.photoUrl || '')
       setPhotoPreview('')
+      if (selected.academicYear) {
+        setExpiry(
+          selected.academicYear.replace(/^(\d{4})-(\d{2})$/, '$1 - $2')
+        )
+      }
 
-      // Load extra cached details if present
       let extra: any = null
       try {
         const allExtra = JSON.parse(
@@ -352,70 +585,51 @@ export default function IDCardStudio({
   const visibleSignature =
     signaturePreview || signatureUrl || DEFAULT_SIGNATORY_SVG
 
-  // Generate Web Verification QR Code
+  // Generate Live Web Verification QR Code for active previewed record
   useEffect(() => {
-    const code =
-      selected?.code || (cardType === 'employee' ? 'EMP-013' : 'ADM-001')
-    const name =
-      selected?.fullName ||
-      (cardType === 'employee' ? 'Ananya Manna' : 'Student Name')
-    const type = cardType
-    const role =
-      cardType === 'escort'
-        ? `Escort Pass · Class ${className || ''} (Roll ${rollNo || ''})`
-        : cardType === 'student'
-          ? className
-            ? `Class: ${className}`
-            : 'Student'
-          : designation || 'Teacher'
-    const dept = department || 'Teaching Staff'
-
-    const baseOrigin =
-      typeof window !== 'undefined' && window.location.origin
-        ? window.location.origin
-        : 'https://stjohns-school.edu'
-    const pathname =
-      typeof window !== 'undefined' ? window.location.pathname : '/'
-    const queryParamsObj: Record<string, string> = {
-      verify: code,
-      name: name,
-      type: type,
-      role: role,
-      dept: dept,
-      valid: expiry,
-      school: "St. John's English School",
+    if (!selected) {
+      setQr('')
+      return
     }
-
-    if (cardType === 'escort') {
-      if (fatherName)
-        queryParamsObj.father = `${fatherName} (${fatherContact || 'N/A'})`
-      if (motherName)
-        queryParamsObj.mother = `${motherName} (${motherContact || 'N/A'})`
-    }
-
-    if (visibleStudentPhoto && !visibleStudentPhoto.startsWith('blob:')) {
-      queryParamsObj.photo = visibleStudentPhoto
-    }
-
-    const queryParams = new URLSearchParams(queryParamsObj).toString()
-    const verificationUrl = `${baseOrigin}${pathname}?${queryParams}`
-
-    QRCode.toDataURL(verificationUrl, {
-      width: 220,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-      color: {
-        dark: '#09233f',
-        light: '#ffffff',
+    let active = true
+    generateVerificationQrDataUrl({
+      person: {
+        ...selected,
+        fullName: studentName || selected.fullName,
+        code: admissionNo || selected.code,
+        className,
+        section,
+        rollNo,
+        mobile,
+        photoUrl: visibleStudentPhoto,
       },
+      cardType,
+      schoolSettings,
+      session: expiry,
+      className,
+      rollNo,
+      designation,
+      department,
+      fatherName,
+      fatherContact,
+      motherName,
+      motherContact,
+      photoUrl: visibleStudentPhoto,
+    }).then((dataUrl) => {
+      if (active) setQr(dataUrl)
     })
-      .then(setQr)
-      .catch(() => setQr(''))
+    return () => {
+      active = false
+    }
   }, [
     selected,
+    studentName,
+    admissionNo,
     cardType,
     className,
+    section,
     rollNo,
+    mobile,
     designation,
     department,
     expiry,
@@ -424,22 +638,24 @@ export default function IDCardStudio({
     fatherContact,
     motherName,
     motherContact,
+    schoolSettings,
   ])
 
   const openVerificationModal = () => {
-    const code =
-      selected?.code || (cardType === 'employee' ? 'EMP-013' : 'ADM-001')
-    const name =
-      selected?.fullName ||
-      (cardType === 'employee' ? 'Ananya Manna' : 'Student Name')
+    if (!selected) {
+      setToast('Select a student or staff profile first')
+      return
+    }
+    const code = admissionNo || selected.code || selected.id
+    const name = studentName || selected.fullName
     const role =
       cardType === 'escort'
-        ? `Escort Pass · Class ${className || ''} (Roll ${rollNo || ''})`
+        ? `Escort Pass · Class ${className || '—'} (Roll ${rollNo || '—'})`
         : cardType === 'student'
           ? className
-            ? `Class: ${className}`
+            ? `Class: ${className}${section ? ` (${section})` : ''}`
             : 'Student'
-          : designation || 'Teacher'
+          : designation || 'Faculty / Staff'
 
     setVerificationModalData({
       code,
@@ -450,46 +666,35 @@ export default function IDCardStudio({
         department ||
         (cardType === 'employee' ? 'Teaching Staff' : undefined),
       className: className || undefined,
-      section: (selected as any)?.section || 'A',
-      rollNo: rollNo || selected?.rollNo || '1',
+      section: section || selected.section || undefined,
+      rollNo: rollNo || selected.rollNo || undefined,
       validUntil: expiry,
-      school: "St. John's English School",
-      photoUrl: visibleStudentPhoto || selected?.photoUrl || undefined,
+      school: schoolSettings.schoolName,
+      photoUrl: visibleStudentPhoto || selected.photoUrl || undefined,
       verifiedAt: new Date().toLocaleString('en-IN', {
         timeZone: 'Asia/Kolkata',
         dateStyle: 'medium',
         timeStyle: 'short',
       }),
-      dbId: selected?.id,
-      bloodGroup:
-        (selected as any)?.blood_group ||
-        (selected as any)?.bloodGroup ||
-        'B+',
-      dob:
-        selected?.dateOfBirth ||
-        (cardType === 'student' ? '2010-05-14' : '1988-04-12'),
-      gender:
-        (selected as any)?.gender || (cardType === 'student' ? 'Male' : 'Female'),
+      dbId: selected.id,
+      bloodGroup: selected.bloodGroup || undefined,
+      dob: dateOfBirth || selected.dateOfBirth || undefined,
+      gender: selected.gender || undefined,
       mobile:
-        selected?.mobile ||
+        mobile ||
+        selected.mobile ||
         fatherContact ||
         motherContact ||
-        '9876543210',
-      email:
-        (selected as any)?.email ||
-        (selected as any)?.student_email ||
-        'contact@stjohnsschool.edu.in',
-      fatherName: fatherName || selected?.fatherName || 'Subhashis Ghosh',
-      motherName: motherName || selected?.motherName || 'Soma Ghosh',
-      address:
-        (selected as any)?.address ||
-        'T.N. Mukherjee Road, Dankuni, Hooghly · W.B. 712311',
-      academicYear:
-        (selected as any)?.academic_year ||
-        (selected as any)?.academicYear ||
-        '2026-2027',
-      status: 'Active & Authorized Escort Pass',
-      emergencyContact: '9674368297',
+        undefined,
+      fatherName: fatherName || selected.fatherName || undefined,
+      motherName: motherName || selected.motherName || undefined,
+      address: selected.address || schoolSettings.schoolAddress,
+      academicYear: selected.academicYear || expiry,
+      status:
+        cardType === 'escort'
+          ? 'Active & Authorized Escort Pass'
+          : 'Active Verified Identity Card',
+      emergencyContact: schoolSettings.emergencyPhone,
     })
   }
 
@@ -539,15 +744,7 @@ export default function IDCardStudio({
         setToast('Mother photo uploaded successfully')
       }
     } catch {
-      setToast(
-        `${
-          target === 'student'
-            ? 'Student'
-            : target === 'father'
-              ? 'Father'
-              : 'Mother'
-        } photo preview loaded`
-      )
+      setToast('Photo preview loaded locally')
     } finally {
       setUploadingTarget(null)
     }
@@ -572,42 +769,90 @@ export default function IDCardStudio({
     setToast('Reset to default Authorised Signatory')
   }
 
-  const makePdf = async () => {
-    if (!cardRef.current) throw new Error('Card preview unavailable')
-    const canvas = await html2canvas(cardRef.current, {
-      scale: 3.5,
-      useCORS: true,
-      allowTaint: true,
-      backgroundColor: '#ffffff',
-      logging: false,
-      imageTimeout: 10000,
-    })
-    const pdf = new jsPDF({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: [54, 85.6],
-    })
-    pdf.addImage(canvas.toDataURL('image/jpeg', 0.98), 'JPEG', 0, 0, 54, 85.6)
-    return pdf.output('blob')
-  }
+  // Build RenderCardImageOptions for a person (merging active manual edits if person matches selectedId)
+  const buildCardOptionsForPerson = useCallback(
+    (person: Person): RenderCardImageOptions => {
+      const isEditingThis = selected && person.id === selected.id
+      return {
+        person,
+        cardType: cardType === 'employee' ? 'employee' : 'student',
+        schoolSettings,
+        session:
+          isEditingThis
+            ? expiry
+            : person.academicYear
+              ? person.academicYear.replace(/^(\d{4})-(\d{2})$/, '$1 - $2')
+              : expiry,
+        isCustomSignature,
+        signatureUrl: visibleSignature,
+        studentName: isEditingThis ? studentName : person.fullName,
+        admissionNo: isEditingThis ? admissionNo : person.code,
+        className: isEditingThis ? className : person.className,
+        section: isEditingThis ? section : person.section,
+        rollNo: isEditingThis ? rollNo : person.rollNo,
+        dateOfBirth: isEditingThis ? dateOfBirth : person.dateOfBirth,
+        mobile: isEditingThis ? mobile : person.mobile,
+        designation: isEditingThis ? designation : person.designation,
+        department: isEditingThis ? department : person.department,
+        photoUrl: isEditingThis ? visibleStudentPhoto : person.photoUrl,
+      }
+    },
+    [
+      selected,
+      cardType,
+      schoolSettings,
+      expiry,
+      isCustomSignature,
+      visibleSignature,
+      studentName,
+      admissionNo,
+      className,
+      section,
+      rollNo,
+      dateOfBirth,
+      mobile,
+      designation,
+      department,
+      visibleStudentPhoto,
+    ]
+  )
 
-  const download = async () => {
-    if (!selected) return setToast('Select a person first')
+  // Single Card Download (from preview OR directly from any directory row)
+  const downloadSinglePerson = async (person?: Person) => {
+    const target = person || selected
+    if (!target) {
+      setToast('Select a profile first')
+      return
+    }
     setBusy(true)
     try {
-      const blob = await makePdf()
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
-      link.download =
+      let blob: Blob
+      if (cardType === 'escort' && (!person || person.id === selected?.id)) {
+        if (!cardRef.current) throw new Error('Card preview unavailable')
+        blob = await generateEscortCardPdfBlob(cardRef.current)
+      } else {
+        blob = await generateSingleCardPdfBlob(buildCardOptionsForPerson(target))
+      }
+
+      const safeCode = (
+        (target.id === selected?.id ? admissionNo : target.code) ||
+        target.code ||
+        target.id ||
+        'ID'
+      ).replace(/[^a-zA-Z0-9_-]+/g, '_')
+      const safeName = (
+        (target.id === selected?.id ? studentName : target.fullName) ||
+        target.fullName ||
+        'Card'
+      ).replace(/[^a-zA-Z0-9_-]+/g, '_')
+
+      const fileName =
         cardType === 'escort'
-          ? `Escort-Card-${selected.code || studentName || 'Student'}.pdf`
-          : `ID-${selected.code || selected.fullName}-Portrait.pdf`
-      link.click()
-      setToast(
-        cardType === 'escort'
-          ? 'Escort Card PDF downloaded successfully'
-          : 'Portrait ID card PDF downloaded successfully'
-      )
+          ? `Escort-Card-${safeCode}-${safeName}.pdf`
+          : `${safeCode}-${safeName}-ID-Card.pdf`
+
+      triggerBlobDownload(blob, fileName)
+      setToast(`Downloaded ID card PDF for ${target.fullName}`)
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'PDF generation failed')
     } finally {
@@ -615,47 +860,153 @@ export default function IDCardStudio({
     }
   }
 
+  // Multi-Select Helpers
+  const visibleSelectedCount = useMemo(
+    () => filteredPeople.filter((p) => checkedIds.has(p.id)).length,
+    [filteredPeople, checkedIds]
+  )
+
+  const allVisibleChecked =
+    filteredPeople.length > 0 && visibleSelectedCount === filteredPeople.length
+
+  const togglePersonCheck = (id: string) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const selectAllVisible = () => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev)
+      filteredPeople.forEach((p) => next.add(p.id))
+      return next
+    })
+  }
+
+  const deselectAll = () => {
+    setCheckedIds(new Set())
+  }
+
+  // Execute Bulk A4 PDF or Bulk ZIP export
+  const runBulkDownload = async (
+    scope: 'selected' | 'filtered' | 'all',
+    format: 'a4-pdf' | 'zip'
+  ) => {
+    if (cardType === 'escort') {
+      setToast('Bulk A4/ZIP generation is available in Student ID and Staff ID modes')
+      return
+    }
+
+    const targets: Person[] =
+      scope === 'selected'
+        ? people.filter((p) => checkedIds.has(p.id))
+        : scope === 'filtered'
+          ? filteredPeople
+          : people
+
+    if (targets.length === 0) {
+      setToast(
+        scope === 'selected'
+          ? 'Check at least one student to download selected cards'
+          : 'No matching active records found for bulk download'
+      )
+      return
+    }
+
+    setBusy(true)
+    setBulkProgress({
+      current: 0,
+      total: targets.length,
+      currentName: targets[0].fullName,
+    })
+
+    try {
+      const cardConfigs: RenderCardImageOptions[] = targets.map((person) =>
+        buildCardOptionsForPerson(person)
+      )
+      const scopeTag =
+        scope === 'selected'
+          ? `Selected_${targets.length}`
+          : scope === 'filtered'
+            ? [
+                classFilter !== 'ALL' ? classFilter : 'Filtered',
+                sectionFilter !== 'ALL' ? `Sec_${sectionFilter}` : '',
+                targets.length,
+              ]
+                .filter(Boolean)
+                .join('_')
+                .replace(/\s+/g, '_')
+            : `All_${targets.length}`
+      const dateStamp = new Date().toISOString().slice(0, 10)
+
+      if (format === 'a4-pdf') {
+        const blob = await generateBulkA4PdfBlob(cardConfigs, (progress) =>
+          setBulkProgress(progress)
+        )
+        const filename = `${cardType === 'employee' ? 'Staff' : 'Student'}_ID_Cards_A4_${scopeTag}_${dateStamp}.pdf`
+        triggerBlobDownload(blob, filename)
+        setToast(
+          `Downloaded A4 print sheet (${targets.length} cards, ${Math.ceil(targets.length / 9)} pages)`
+        )
+      } else {
+        const blob = await generateBulkZipBlob(cardConfigs, (progress) =>
+          setBulkProgress(progress)
+        )
+        const filename = `${cardType === 'employee' ? 'Staff' : 'Student'}_ID_Cards_ZIP_${scopeTag}_${dateStamp}.zip`
+        triggerBlobDownload(blob, filename)
+        setToast(`Downloaded ZIP archive with ${targets.length} individual PDFs`)
+      }
+    } catch (err) {
+      setToast(err instanceof Error ? err.message : 'Bulk export failed')
+    } finally {
+      setBusy(false)
+      setBulkProgress(null)
+    }
+  }
+
   const save = async () => {
-    if (!selected || !supabase) return setToast('Select a person first')
+    if (!selected || !supabase) return setToast('Select a record first')
     setBusy(true)
     try {
       const todayIso = new Date().toISOString().slice(0, 10)
 
       if (cardType === 'escort') {
-        // 1. Save Father Escort Record in Supabase escort_card table
         if (fatherName || visibleFatherPhoto) {
-          const fatherRecord = {
-            student_name: studentName,
-            class_name: className,
-            escort_name: fatherName || 'Father',
-            relation: 'Father',
-            mobile: fatherContact || null,
-            photo_url: visibleFatherPhoto || null,
-            issue_date: todayIso,
-            valid_until: expiry,
-            is_active: true,
-          }
-          await resilientUpsert('escort_card', [fatherRecord])
+          await resilientUpsert('escort_card', [
+            {
+              student_name: studentName,
+              class_name: className,
+              escort_name: fatherName || 'Father',
+              relation: 'Father',
+              mobile: fatherContact || null,
+              photo_url: visibleFatherPhoto || null,
+              issue_date: todayIso,
+              valid_until: expiry,
+              is_active: true,
+            },
+          ])
         }
 
-        // 2. Save Mother Escort Record in Supabase escort_card table
         if (motherName || visibleMotherPhoto) {
-          const motherRecord = {
-            student_name: studentName,
-            class_name: className,
-            escort_name: motherName || 'Mother',
-            relation: 'Mother',
-            mobile: motherContact || null,
-            photo_url: visibleMotherPhoto || null,
-            issue_date: todayIso,
-            valid_until: expiry,
-            is_active: true,
-          }
-          await resilientUpsert('escort_card', [motherRecord])
+          await resilientUpsert('escort_card', [
+            {
+              student_name: studentName,
+              class_name: className,
+              escort_name: motherName || 'Mother',
+              relation: 'Mother',
+              mobile: motherContact || null,
+              photo_url: visibleMotherPhoto || null,
+              issue_date: todayIso,
+              valid_until: expiry,
+              is_active: true,
+            },
+          ])
         }
 
-        // 3. Update student_master parent info & document_url (JSON metadata) in Supabase
-        if (selected?.id) {
+        if (selected.id) {
           const docData = JSON.stringify({
             father_photo_url: visibleFatherPhoto || '',
             mother_photo_url: visibleMotherPhoto || '',
@@ -679,7 +1030,6 @@ export default function IDCardStudio({
             .eq('student_id', selected.id)
         }
 
-        // 4. Update memory state for this person
         setPeople((prev) =>
           prev.map((p) =>
             p.id === selected.id
@@ -700,7 +1050,6 @@ export default function IDCardStudio({
           )
         )
 
-        // 5. Save to local storage caches so all photos and contact details are permanently retained
         try {
           const allExtra = JSON.parse(
             localStorage.getItem('sjes_escort_cards_extra') || '{}'
@@ -724,50 +1073,35 @@ export default function IDCardStudio({
             'sjes_escort_cards_extra',
             JSON.stringify(allExtra)
           )
-
-          // Also update sjes_table_student_master cache
-          const localMasterStr = localStorage.getItem('sjes_table_student_master')
-          if (localMasterStr) {
-            const localMaster = JSON.parse(localMasterStr)
-            if (Array.isArray(localMaster)) {
-              const updatedMaster = localMaster.map((sm: any) =>
-                sm.admission_no === selected.code || sm.student_id === selected.id
-                  ? {
-                      ...sm,
-                      full_name: studentName,
-                      class_name: className,
-                      roll_no: rollNo,
-                      student_photo_url: visibleStudentPhoto,
-                      father_name: fatherName,
-                      father_mobile: fatherContact,
-                      father_photo_url: visibleFatherPhoto,
-                      mother_name: motherName,
-                      mother_mobile: motherContact,
-                      mother_photo_url: visibleMotherPhoto,
-                    }
-                  : sm
-              )
-              localStorage.setItem('sjes_table_student_master', JSON.stringify(updatedMaster))
-              localStorage.setItem('sjes_table_students', JSON.stringify(updatedMaster))
-            }
-          }
-        } catch (e) {
-          console.error('Failed to save escort extra cache:', e)
-        }
+        } catch {}
 
         await logActivity({
-          action: `Saved Escort Identity Card for ${studentName} (${selected.code}) with Father & Mother details`,
+          action: `Saved Escort Identity Card for ${studentName} (${selected.code})`,
           module: 'escort_card',
         })
-
-        setToast('✓ Escort Card & Parent Photo records saved successfully!')
+        setToast('Escort card & parent photo records saved')
       } else if (cardType === 'student') {
+        // Persist edits to student_master and student_idcard
+        await supabase
+          .from('student_master')
+          .update({
+            full_name: studentName || selected.fullName,
+            admission_no: admissionNo || selected.code,
+            class_name: className || null,
+            section: section || null,
+            roll_no: rollNo || null,
+            date_of_birth: dateOfBirth || null,
+            mobile_primary: mobile || null,
+            student_photo_url: photoUrl || null,
+          })
+          .eq('student_id', selected.id)
+
         const record = {
           student_id: selected.id,
-          student_name: selected.fullName,
-          class_name: className,
-          roll_no: selected.rollNo || null,
-          mobile: selected.mobile || null,
+          student_name: studentName || selected.fullName,
+          class_name: className || null,
+          roll_no: rollNo || null,
+          mobile: mobile || null,
           photo_url: photoUrl || null,
           issue_date: todayIso,
           valid_until: expiry,
@@ -792,8 +1126,26 @@ export default function IDCardStudio({
 
         if (result.error) throw result.error
 
+        setPeople((prev) =>
+          prev.map((p) =>
+            p.id === selected.id
+              ? {
+                  ...p,
+                  fullName: studentName || p.fullName,
+                  code: admissionNo || p.code,
+                  className,
+                  section,
+                  rollNo,
+                  dateOfBirth,
+                  mobile,
+                  photoUrl: visibleStudentPhoto,
+                }
+              : p
+          )
+        )
+
         await logActivity({
-          action: `Saved portrait student ID card for ${selected.fullName} (${selected.code})`,
+          action: `Saved student ID card for ${studentName || selected.fullName} (${admissionNo || selected.code})`,
           module: 'student_idcard',
         })
 
@@ -804,7 +1156,7 @@ export default function IDCardStudio({
           employee_name: selected.fullName,
           designation: designation || null,
           department: department || null,
-          mobile: selected.mobile || null,
+          mobile: mobile || selected.mobile || null,
           photo_url: photoUrl || null,
           issue_date: todayIso,
           valid_until: expiry,
@@ -830,11 +1182,11 @@ export default function IDCardStudio({
         if (result.error) throw result.error
 
         await logActivity({
-          action: `Saved portrait teacher/staff ID card for ${selected.fullName} (${selected.code})`,
+          action: `Saved teacher/staff ID card for ${selected.fullName} (${selected.code})`,
           module: 'teacher_idcard',
         })
 
-        setToast('Teacher/Staff ID card record saved to database')
+        setToast('Staff ID card record saved to database')
       }
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Save failed')
@@ -843,8 +1195,18 @@ export default function IDCardStudio({
     }
   }
 
+  const bulkFilterScopeLabel = useMemo(() => {
+    if (classFilter !== 'ALL' && sectionFilter !== 'ALL') {
+      return `${classFilter} (${sectionFilter})`
+    }
+    if (classFilter !== 'ALL') return classFilter
+    if (sectionFilter !== 'ALL') return `Sec ${sectionFilter}`
+    return hasActiveFilters ? 'Filtered Results' : 'Filtered List'
+  }, [classFilter, sectionFilter, hasActiveFilters])
+
   return (
     <div className="module-view">
+      {/* Studio Top Bar */}
       <div className="module-hero no-print">
         <div className="hero-left">
           <span className="overline">ID CARDS &amp; SECURITY PASSES</span>
@@ -853,325 +1215,1156 @@ export default function IDCardStudio({
               {cardType === 'escort'
                 ? 'Parent & Guardian Escort Card Studio'
                 : cardType === 'employee'
-                ? 'Employee & Faculty Identity Studio'
-                : 'Student Portrait ID Card Studio'}
+                  ? 'Staff & Faculty ID Card Studio'
+                  : 'Student ID Card Studio'}
             </h1>
-            <span className="count-badge">{people.length} Profiles</span>
+            <span className="count-badge" style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {people.length} Active
+            </span>
           </div>
           <p>
-            Print-ready CR80 portrait identity cards and dual-parent escort passes with QR verification and authorised signatory
+            Search students, preview live CR80 cards, download print-ready A4 PDF sheets or individual PDF ZIP archives.
           </p>
         </div>
-      </div>
-      <div className="studio">
-      <section
-        className="studio-panel"
-        style={{
-          maxHeight: 'calc(100vh - 110px)',
-          overflowY: 'auto',
-          paddingRight: '12px',
-        }}
-      >
-        <span className="overline">ID CARD GENERATOR & STUDIO</span>
-        <h2>
-          {cardType === 'escort'
-            ? 'Parent & Guardian Escort Card Studio'
-            : 'Portrait Identity Studio'}
-        </h2>
-        <p>
-          {cardType === 'escort'
-            ? 'Generate and print official student escort cards with student, father, and mother photos and contact details for safe school gate dismissal.'
-            : 'Generate and print standardized portrait identity cards with official authorised signatory.'}
-        </p>
 
-        {/* Studio Type Selector Tabs */}
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr 1fr',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
             gap: '6px',
-            marginTop: '16px',
+            flexShrink: 0,
           }}
         >
           <button
             type="button"
+            onClick={() => setCardType('student')}
             className={cardType === 'student' ? 'primary' : ''}
             style={{
               height: '38px',
-              borderRadius: '8px',
+              padding: '0 13px',
+              borderRadius: '9px',
               border: '1px solid #d8e1eb',
-              background: cardType === 'student' ? 'var(--blue)' : '#fff',
-              color: cardType === 'student' ? '#fff' : '#4f6277',
+              background: cardType === 'student' ? '#2563eb' : '#ffffff',
+              color: cardType === 'student' ? '#ffffff' : '#334155',
               fontWeight: 700,
-              fontSize: '11px',
-              display: 'flex',
+              fontSize: '12px',
+              display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px',
-              padding: '0 4px',
+              gap: '6px',
+              whiteSpace: 'nowrap',
             }}
-            onClick={() => setCardType('student')}
           >
-            <GraduationCap size={14} />
+            <GraduationCap size={15} />
             Student ID
           </button>
           <button
             type="button"
-            className={cardType === 'employee' ? 'primary' : ''}
+            onClick={() => setCardType('employee')}
             style={{
               height: '38px',
-              borderRadius: '8px',
+              padding: '0 13px',
+              borderRadius: '9px',
               border: '1px solid #d8e1eb',
-              background: cardType === 'employee' ? 'var(--blue)' : '#fff',
-              color: cardType === 'employee' ? '#fff' : '#4f6277',
+              background: cardType === 'employee' ? '#2563eb' : '#ffffff',
+              color: cardType === 'employee' ? '#ffffff' : '#334155',
               fontWeight: 700,
-              fontSize: '11px',
-              display: 'flex',
+              fontSize: '12px',
+              display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px',
-              padding: '0 4px',
+              gap: '6px',
+              whiteSpace: 'nowrap',
             }}
-            onClick={() => setCardType('employee')}
           >
-            <UserCheck size={14} />
+            <UserCheck size={15} />
             Staff ID
           </button>
           <button
             type="button"
-            className={cardType === 'escort' ? 'primary' : ''}
+            onClick={() => setCardType('escort')}
             style={{
               height: '38px',
-              borderRadius: '8px',
+              padding: '0 13px',
+              borderRadius: '9px',
               border: '1px solid #d8e1eb',
-              background: cardType === 'escort' ? 'var(--blue)' : '#fff',
-              color: cardType === 'escort' ? '#fff' : '#4f6277',
+              background: cardType === 'escort' ? '#2563eb' : '#ffffff',
+              color: cardType === 'escort' ? '#ffffff' : '#334155',
               fontWeight: 700,
-              fontSize: '11px',
-              display: 'flex',
+              fontSize: '12px',
+              display: 'inline-flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              gap: '4px',
-              padding: '0 4px',
+              gap: '6px',
+              whiteSpace: 'nowrap',
             }}
-            onClick={() => setCardType('escort')}
           >
-            <Users size={14} />
+            <Users size={15} />
             Escort Card
           </button>
-        </div>
-
-        <label style={{ marginTop: '14px' }}>
-          Select {cardType === 'employee' ? 'Staff / Teacher' : 'Student'}
-          <select
-            value={selectedId}
-            onChange={(e) => setSelectedId(e.target.value)}
-          >
-            <option value="">
-              -- Choose from {people.length} active records --
-            </option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.fullName} · {p.code}{' '}
-                {p.secondaryInfo ? `(${p.secondaryInfo})` : ''}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {/* ESCORT CARD FORM FIELDS */}
-        {cardType === 'escort' ? (
-          <EscortFormFields
-            escortActiveTab={escortActiveTab}
-            setEscortActiveTab={setEscortActiveTab}
-            studentName={studentName}
-            setStudentName={setStudentName}
-            className={className}
-            setClassName={setClassName}
-            rollNo={rollNo}
-            setRollNo={setRollNo}
-            photoUrl={photoUrl}
-            setPhotoUrl={setPhotoUrl}
-            visibleStudentPhoto={visibleStudentPhoto}
-            fatherName={fatherName}
-            setFatherName={setFatherName}
-            fatherContact={fatherContact}
-            setFatherContact={setFatherContact}
-            fatherPhotoUrl={fatherPhotoUrl}
-            setFatherPhotoUrl={setFatherPhotoUrl}
-            visibleFatherPhoto={visibleFatherPhoto}
-            motherName={motherName}
-            setMotherName={setMotherName}
-            motherContact={motherContact}
-            setMotherContact={setMotherContact}
-            motherPhotoUrl={motherPhotoUrl}
-            setMotherPhotoUrl={setMotherPhotoUrl}
-            visibleMotherPhoto={visibleMotherPhoto}
-            uploadingTarget={uploadingTarget}
-            studentFileRef={studentFileRef}
-            fatherFileRef={fatherFileRef}
-            motherFileRef={motherFileRef}
-            handlePhotoUploadFor={handlePhotoUploadFor}
-          />
-        ) : (
-          /* STANDARD STUDENT / EMPLOYEE FORM FIELDS */
-          <StandardFormFields
-            cardType={cardType}
-            className={className}
-            setClassName={setClassName}
-            designation={designation}
-            setDesignation={setDesignation}
-            department={department}
-            setDepartment={setDepartment}
-            photoUrl={photoUrl}
-            setPhotoUrl={setPhotoUrl}
-            uploadingTarget={uploadingTarget}
-            handlePhotoUploadFor={handlePhotoUploadFor}
-          />
-        )}
-
-        <label style={{ marginTop: '12px' }}>
-          Session
-          <input
-            type="text"
-            placeholder="2026 - 27"
-            value={expiry}
-            onChange={(e) => setExpiry(e.target.value)}
-          />
-        </label>
-
-        {/* Authorised Signatory customizer */}
-        <SignatoryCustomizer
-          signaturePreview={signaturePreview}
-          visibleSignature={visibleSignature}
-          isCustomSignature={isCustomSignature}
-          handleSignatureUpload={handleSignatureUpload}
-          resetSignature={resetSignature}
-        />
-
-        <div className="studio-actions">
           <button
             type="button"
-            className="primary"
             onClick={() => setIsScannerOpen(true)}
             style={{
-              backgroundColor: '#0284c7',
-              borderColor: '#0284c7',
+              height: '38px',
+              padding: '0 13px',
+              borderRadius: '9px',
+              border: '1px solid #0284c7',
+              background: '#0284c7',
               color: '#ffffff',
+              fontWeight: 700,
+              fontSize: '12px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              whiteSpace: 'nowrap',
             }}
-            title="Scan physical ID cards or digital QR codes using browser camera"
           >
             <Camera size={15} />
-            Scan QR Code
-          </button>
-          <button onClick={download} disabled={busy || !selected}>
-            <Download />
-            Download PDF
-          </button>
-          <button onClick={save} disabled={busy || !selected}>
-            <Save />
-            {busy ? 'Saving…' : 'Save card record'}
+            Scan QR
           </button>
           <button
             type="button"
-            onClick={openVerificationModal}
+            onClick={onUploadCsv}
             style={{
-              borderColor: '#2563eb',
-              color: '#1d4ed8',
-              background: '#eff6ff',
-              fontWeight: 800,
+              height: '38px',
+              padding: '0 13px',
+              borderRadius: '9px',
+              border: '1px solid #d8e1eb',
+              background: '#ffffff',
+              color: '#334155',
+              fontWeight: 700,
+              fontSize: '12px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              whiteSpace: 'nowrap',
             }}
-            title="Preview what a phone camera sees when scanning this QR"
           >
-            <ShieldCheck size={14} />
-            Test QR Scan
-          </button>
-          <button onClick={() => window.print()} disabled={!selected}>
-            <Printer />
-            Print
-          </button>
-          <button onClick={onUploadCsv}>
-            <Upload />
-            Upload CSV
+            <Upload size={15} />
+            Import CSV
           </button>
         </div>
-      </section>
+      </div>
 
-      <section className="preview-stage">
-        {cardType === 'escort' ? (
-          /* ESCORT IDENTITY CARD PREVIEW */
-          <EscortCardPreview
-            cardRef={cardRef}
-            studentFileRef={studentFileRef}
-            fatherFileRef={fatherFileRef}
-            motherFileRef={motherFileRef}
-            studentName={studentName}
-            selected={selected}
-            className={className}
-            rollNo={rollNo}
-            fatherName={fatherName}
-            fatherContact={fatherContact}
-            motherName={motherName}
-            motherContact={motherContact}
-            visibleStudentPhoto={visibleStudentPhoto}
-            visibleFatherPhoto={visibleFatherPhoto}
-            visibleMotherPhoto={visibleMotherPhoto}
-            qr={qr}
-            openVerificationModal={openVerificationModal}
-            expiry={expiry}
-            isCustomSignature={isCustomSignature}
-            visibleSignature={visibleSignature}
-          />
-        ) : (
-          /* STANDARD PORTRAIT STUDENT / STAFF ID CARD PREVIEW */
-          <StandardCardPreview
-            cardRef={cardRef}
-            cardType={cardType}
-            selected={selected}
-            className={className}
-            designation={designation}
-            department={department}
-            visibleStudentPhoto={visibleStudentPhoto}
-            expiry={expiry}
-            qr={qr}
-            openVerificationModal={openVerificationModal}
-            isCustomSignature={isCustomSignature}
-            visibleSignature={visibleSignature}
+      <div className="studio">
+        {/* LEFT CONTROL WORKSPACE: Search + Filters + Multi-Select Directory + Bulk Export + Editor */}
+        <section
+          className="studio-panel no-print"
+          style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+        >
+          {/* 1. REAL-TIME SEARCH & CLASS/SECTION FILTER BAR */}
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: '8px',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  letterSpacing: '0.7px',
+                  textTransform: 'uppercase',
+                  color: '#475569',
+                }}
+              >
+                {cardType === 'employee'
+                  ? 'Find Staff Member'
+                  : 'Search & Filter Students'}
+              </span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  style={{
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#0f172a',
+                    borderRadius: '7px',
+                    padding: '4px 9px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <RotateCcw size={12} />
+                  Clear Filters
+                </button>
+              )}
+            </div>
+
+            {/* Search Input Box */}
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Search
+                size={16}
+                color="#64748b"
+                style={{ position: 'absolute', left: '11px', pointerEvents: 'none' }}
+              />
+              <input
+                type="text"
+                aria-label="Search student or staff directory"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  cardType === 'employee'
+                    ? 'Search staff name, Emp ID, designation...'
+                    : 'Search student name, ID, Adm No., class, section or roll no...'
+                }
+                style={{
+                  paddingLeft: '36px',
+                  paddingRight: searchQuery ? '34px' : '11px',
+                  fontWeight: 600,
+                  borderColor: searchQuery ? '#2563eb' : '#cbd5e1',
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search text"
+                  onClick={() => setSearchQuery('')}
+                  style={{
+                    position: 'absolute',
+                    right: '8px',
+                    width: '22px',
+                    height: '22px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: '#e2e8f0',
+                    color: '#334155',
+                    display: 'grid',
+                    placeItems: 'center',
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            {/* Search Field Scope + Class + Section Filters */}
+            {cardType !== 'employee' ? (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr 0.85fr',
+                  gap: '8px',
+                  marginTop: '8px',
+                }}
+              >
+                <select
+                  aria-label="Search field scope"
+                  value={searchScope}
+                  onChange={(e) =>
+                    setSearchScope(e.target.value as SearchFieldScope)
+                  }
+                >
+                  <option value="all">All Fields</option>
+                  <option value="name">Student Name</option>
+                  <option value="student_id">Student ID</option>
+                  <option value="admission_no">Admission No.</option>
+                  <option value="class_name">Class</option>
+                  <option value="section">Section</option>
+                  <option value="roll_no">Roll Number</option>
+                </select>
+
+                <select
+                  aria-label="Filter by Class"
+                  value={classFilter}
+                  onChange={(e) => {
+                    setClassFilter(e.target.value)
+                    setSectionFilter('ALL')
+                  }}
+                >
+                  <option value="ALL">All Classes</option>
+                  {availableClasses.map((cls) => (
+                    <option key={cls} value={cls}>
+                      {cls}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filter by Section"
+                  value={sectionFilter}
+                  onChange={(e) => setSectionFilter(e.target.value)}
+                >
+                  <option value="ALL">All Sec</option>
+                  {availableSections.map((sec) => (
+                    <option key={sec} value={sec}>
+                      Sec {sec}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+          </div>
+
+          {/* 2. SELECTION & RESULTS DIRECTORY */}
+          <div
+            style={{
+              border: '1px solid #dbe3ee',
+              borderRadius: '11px',
+              background: '#f8fafc',
+              overflow: 'hidden',
+            }}
+          >
+            {/* Directory Toolbar */}
+            <div
+              style={{
+                padding: '9px 12px',
+                borderBottom: '1px solid #dbe3ee',
+                background: '#ffffff',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '12px',
+                  color: '#334155',
+                  fontWeight: 700,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={allVisibleChecked ? deselectAll : selectAllVisible}
+                  disabled={filteredPeople.length === 0 || busy}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#1e40af',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: 0,
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {allVisibleChecked ? (
+                    <CheckSquare size={16} color="#2563eb" />
+                  ) : (
+                    <Square size={16} color="#64748b" />
+                  )}
+                  {allVisibleChecked ? 'Deselect All' : 'Select All'}
+                </button>
+                <span style={{ color: '#94a3b8' }}>|</span>
+                <span>
+                  {filteredPeople.length} of {people.length} shown
+                </span>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                <span
+                  style={{
+                    color: checkedIds.size > 0 ? '#1d4ed8' : '#64748b',
+                  }}
+                >
+                  {checkedIds.size} Selected
+                </span>
+                {checkedIds.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={deselectAll}
+                    disabled={busy}
+                    style={{
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#475569',
+                      borderRadius: '6px',
+                      padding: '2px 7px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Scrollable Student / Staff Rows */}
+            <div style={{ maxHeight: '280px', overflowY: 'auto' }}>
+              {loadingRecords ? (
+                <div
+                  style={{
+                    padding: '32px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    color: '#475569',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                  }}
+                >
+                  <Loader2 size={17} className="spin" />
+                  Loading records from database…
+                </div>
+              ) : loadError ? (
+                <div style={{ padding: '24px 16px', textAlign: 'center' }}>
+                  <p style={{ margin: '0 0 10px', color: '#b91c1c', fontSize: '13px', fontWeight: 700 }}>
+                    {loadError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={fetchDirectory}
+                    style={{
+                      height: '34px',
+                      padding: '0 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: '#ffffff',
+                      color: '#0f172a',
+                      fontWeight: 700,
+                      fontSize: '12px',
+                    }}
+                  >
+                    Retry Database Load
+                  </button>
+                </div>
+              ) : filteredPeople.length === 0 ? (
+                <div
+                  style={{
+                    padding: '28px 16px',
+                    textAlign: 'center',
+                    color: '#64748b',
+                    fontSize: '13px',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
+                    No matching records found
+                  </div>
+                  <div style={{ fontSize: '12px' }}>
+                    Try adjusting the search text, search field, class, or section filter.
+                  </div>
+                </div>
+              ) : (
+                filteredPeople.map((p) => {
+                  const isActivePreview = p.id === selectedId
+                  const isChecked = checkedIds.has(p.id)
+                  const metaLine =
+                    p.type === 'employee'
+                      ? [p.code, p.designation, p.department]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : [
+                          p.code ? `Adm: ${p.code}` : '',
+                          p.className
+                            ? `${p.className}${p.section ? ` (${p.section})` : ''}`
+                            : '',
+                          p.rollNo ? `Roll: ${p.rollNo}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => setSelectedId(p.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '9px 12px',
+                        borderBottom: '1px solid #e2e8f0',
+                        background: isActivePreview ? '#eff6ff' : '#ffffff',
+                        cursor: 'pointer',
+                        transition: 'background 0.12s',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${p.fullName}`}
+                        checked={isChecked}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => togglePersonCheck(p.id)}
+                        style={{
+                          width: '16px',
+                          height: '16px',
+                          margin: 0,
+                          cursor: 'pointer',
+                          accentColor: '#2563eb',
+                          flexShrink: 0,
+                        }}
+                      />
+
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontSize: '13px',
+                            fontWeight: 800,
+                            color: isActivePreview ? '#1e40af' : '#0f172a',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {p.fullName}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: '11.5px',
+                            color: '#64748b',
+                            fontWeight: 600,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {metaLine || p.id}
+                        </div>
+                      </div>
+
+                      {cardType !== 'escort' && (
+                        <button
+                          type="button"
+                          title={`Download PDF for ${p.fullName}`}
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            downloadSinglePerson(p)
+                          }}
+                          style={{
+                            width: '30px',
+                            height: '30px',
+                            borderRadius: '7px',
+                            border: '1px solid #cbd5e1',
+                            background: '#ffffff',
+                            color: '#1e3a8a',
+                            display: 'grid',
+                            placeItems: 'center',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Download size={14} />
+                        </button>
+                      )}
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+
+          {/* 3. BULK DOWNLOAD CONTROLS (A4 Print Sheet PDF + Individual PDFs ZIP) */}
+          {cardType !== 'escort' && (
+            <div
+              style={{
+                border: '1px solid #cbd5e1',
+                borderRadius: '11px',
+                padding: '12px',
+                background: '#ffffff',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    color: '#0f172a',
+                  }}
+                >
+                  <Layers size={15} color="#2563eb" />
+                  Bulk ID Card Export (Print-Ready A4 PDF &amp; ZIP)
+                </div>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: '#64748b',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  9 cards / A4 page
+                </span>
+              </div>
+
+              {/* Bulk Progress Bar */}
+              {bulkProgress && (
+                <div
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: '8px',
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      fontSize: '11.5px',
+                      fontWeight: 800,
+                      color: '#1e40af',
+                      marginBottom: '5px',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        maxWidth: '75%',
+                      }}
+                    >
+                      Generating: {bulkProgress.currentName}
+                    </span>
+                    <span>
+                      {bulkProgress.current} / {bulkProgress.total}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      height: '6px',
+                      borderRadius: '999px',
+                      background: '#dbeafe',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${Math.round(
+                          (bulkProgress.current / Math.max(1, bulkProgress.total)) *
+                            100
+                        )}%`,
+                        background: '#2563eb',
+                        transition: 'width 0.15s ease',
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Selected Students Bulk Row */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto auto',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: '#334155',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  Selected ({checkedIds.size})
+                </span>
+                <button
+                  type="button"
+                  disabled={busy || checkedIds.size === 0}
+                  onClick={() => runBulkDownload('selected', 'a4-pdf')}
+                  style={{
+                    height: '34px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #2563eb',
+                    background: checkedIds.size > 0 ? '#2563eb' : '#f1f5f9',
+                    color: checkedIds.size > 0 ? '#ffffff' : '#64748b',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <FileSpreadsheet size={13} />
+                  A4 PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || checkedIds.size === 0}
+                  onClick={() => runBulkDownload('selected', 'zip')}
+                  style={{
+                    height: '34px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <FileArchive size={13} />
+                  ZIP
+                </button>
+              </div>
+
+              {/* Filtered / Class-wise / Section-wise Bulk Row */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto auto',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: '#334155',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                  title={bulkFilterScopeLabel}
+                >
+                  {bulkFilterScopeLabel} ({filteredPeople.length})
+                </span>
+                <button
+                  type="button"
+                  disabled={busy || filteredPeople.length === 0}
+                  onClick={() => runBulkDownload('filtered', 'a4-pdf')}
+                  style={{
+                    height: '34px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #0284c7',
+                    background: '#f0f9ff',
+                    color: '#0369a1',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <FileSpreadsheet size={13} />
+                  A4 PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || filteredPeople.length === 0}
+                  onClick={() => runBulkDownload('filtered', 'zip')}
+                  style={{
+                    height: '34px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <FileArchive size={13} />
+                  ZIP
+                </button>
+              </div>
+
+              {/* All Eligible Students Bulk Row */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto auto',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: '#334155',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  All Eligible ({people.length})
+                </span>
+                <button
+                  type="button"
+                  disabled={busy || people.length === 0}
+                  onClick={() => runBulkDownload('all', 'a4-pdf')}
+                  style={{
+                    height: '34px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <FileSpreadsheet size={13} />
+                  A4 PDF
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || people.length === 0}
+                  onClick={() => runBulkDownload('all', 'zip')}
+                  style={{
+                    height: '34px',
+                    padding: '0 10px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <FileArchive size={13} />
+                  ZIP
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 4. ACTIVE RECORD EDITING & SIGNATORY CUSTOMIZER (Collapsible to avoid vertical bloat) */}
+          <div
+            style={{
+              border: '1px solid #dbe3ee',
+              borderRadius: '11px',
+              background: '#ffffff',
+              overflow: 'hidden',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setActiveEditorOpen((v) => !v)}
+              style={{
+                width: '100%',
+                padding: '10px 12px',
+                border: 'none',
+                background: '#f8fafc',
+                color: '#0f172a',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                fontSize: '12px',
+                fontWeight: 800,
+                textAlign: 'left',
+              }}
+            >
+              <span>
+                {cardType === 'escort'
+                  ? 'Edit Student & Parent Details'
+                  : 'Edit Card Details & Authorised Signatory'}
+              </span>
+              <span style={{ color: '#2563eb', fontSize: '11px' }}>
+                {activeEditorOpen ? 'Hide' : 'Customize'}
+              </span>
+            </button>
+
+            {(activeEditorOpen || cardType === 'escort') && (
+              <div style={{ padding: '10px 12px 14px', borderTop: '1px solid #e2e8f0' }}>
+                {cardType === 'escort' ? (
+                  <EscortFormFields
+                    escortActiveTab={escortActiveTab}
+                    setEscortActiveTab={setEscortActiveTab}
+                    studentName={studentName}
+                    setStudentName={setStudentName}
+                    className={className}
+                    setClassName={setClassName}
+                    rollNo={rollNo}
+                    setRollNo={setRollNo}
+                    photoUrl={photoUrl}
+                    setPhotoUrl={setPhotoUrl}
+                    visibleStudentPhoto={visibleStudentPhoto}
+                    fatherName={fatherName}
+                    setFatherName={setFatherName}
+                    fatherContact={fatherContact}
+                    setFatherContact={setFatherContact}
+                    fatherPhotoUrl={fatherPhotoUrl}
+                    setFatherPhotoUrl={setFatherPhotoUrl}
+                    visibleFatherPhoto={visibleFatherPhoto}
+                    motherName={motherName}
+                    setMotherName={setMotherName}
+                    motherContact={motherContact}
+                    setMotherContact={setMotherContact}
+                    motherPhotoUrl={motherPhotoUrl}
+                    setMotherPhotoUrl={setMotherPhotoUrl}
+                    visibleMotherPhoto={visibleMotherPhoto}
+                    uploadingTarget={uploadingTarget}
+                    studentFileRef={studentFileRef}
+                    fatherFileRef={fatherFileRef}
+                    motherFileRef={motherFileRef}
+                    handlePhotoUploadFor={handlePhotoUploadFor}
+                  />
+                ) : (
+                  <StandardFormFields
+                    cardType={cardType}
+                    studentName={studentName}
+                    setStudentName={setStudentName}
+                    admissionNo={admissionNo}
+                    setAdmissionNo={setAdmissionNo}
+                    className={className}
+                    setClassName={setClassName}
+                    section={section}
+                    setSection={setSection}
+                    rollNo={rollNo}
+                    setRollNo={setRollNo}
+                    dateOfBirth={dateOfBirth}
+                    setDateOfBirth={setDateOfBirth}
+                    mobile={mobile}
+                    setMobile={setMobile}
+                    designation={designation}
+                    setDesignation={setDesignation}
+                    department={department}
+                    setDepartment={setDepartment}
+                    photoUrl={photoUrl}
+                    setPhotoUrl={setPhotoUrl}
+                    uploadingTarget={uploadingTarget}
+                    handlePhotoUploadFor={handlePhotoUploadFor}
+                  />
+                )}
+
+                <label style={{ marginTop: '12px' }}>
+                  Session
+                  <input
+                    type="text"
+                    placeholder="2026 - 27"
+                    value={expiry}
+                    onChange={(e) => setExpiry(e.target.value)}
+                  />
+                </label>
+
+                <SignatoryCustomizer
+                  signaturePreview={signaturePreview}
+                  visibleSignature={visibleSignature}
+                  isCustomSignature={isCustomSignature}
+                  handleSignatureUpload={handleSignatureUpload}
+                  resetSignature={resetSignature}
+                />
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* RIGHT STAGE: ACCURATE 1:1 LIVE CARD PREVIEW + PRIMARY CARD ACTIONS */}
+        <section className="preview-stage">
+          {selected && (
+            <div
+              className="no-print"
+              style={{
+                width: '100%',
+                maxWidth: '420px',
+                marginBottom: '14px',
+                textAlign: 'center',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '15px',
+                  fontWeight: 800,
+                  color: '#0f172a',
+                }}
+              >
+                {studentName || selected.fullName}
+              </div>
+              <div
+                style={{
+                  fontSize: '12px',
+                  color: '#475569',
+                  fontWeight: 600,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {cardType === 'employee'
+                  ? [admissionNo || selected.code, designation, department]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : [
+                      admissionNo || selected.code
+                        ? `Adm No: ${admissionNo || selected.code}`
+                        : '',
+                      className
+                        ? `${className}${section ? ` (${section})` : ''}`
+                        : '',
+                      rollNo ? `Roll: ${rollNo}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+              </div>
+            </div>
+          )}
+
+          {cardType === 'escort' ? (
+            <EscortCardPreview
+              cardRef={cardRef}
+              studentFileRef={studentFileRef}
+              fatherFileRef={fatherFileRef}
+              motherFileRef={motherFileRef}
+              studentName={studentName}
+              selected={selected}
+              className={className}
+              rollNo={rollNo}
+              fatherName={fatherName}
+              fatherContact={fatherContact}
+              motherName={motherName}
+              motherContact={motherContact}
+              visibleStudentPhoto={visibleStudentPhoto}
+              visibleFatherPhoto={visibleFatherPhoto}
+              visibleMotherPhoto={visibleMotherPhoto}
+              qr={qr}
+              openVerificationModal={openVerificationModal}
+              expiry={expiry}
+              isCustomSignature={isCustomSignature}
+              visibleSignature={visibleSignature}
+            />
+          ) : (
+            <StandardCardPreview
+              cardRef={cardRef}
+              cardType={cardType}
+              selected={selected}
+              studentName={studentName}
+              admissionNo={admissionNo}
+              className={className}
+              section={section}
+              rollNo={rollNo}
+              dateOfBirth={dateOfBirth}
+              mobile={mobile}
+              designation={designation}
+              department={department}
+              visibleStudentPhoto={visibleStudentPhoto}
+              expiry={expiry}
+              qr={qr}
+              openVerificationModal={openVerificationModal}
+              isCustomSignature={isCustomSignature}
+              visibleSignature={visibleSignature}
+              schoolSettings={schoolSettings}
+            />
+          )}
+
+          <div
+            className="studio-actions no-print"
+            style={{ justifyContent: 'center', marginTop: '18px' }}
+          >
+            <button
+              type="button"
+              className="primary"
+              onClick={() => downloadSinglePerson()}
+              disabled={busy || !selected}
+            >
+              {busy && !bulkProgress ? (
+                <Loader2 size={14} className="spin" />
+              ) : (
+                <Download size={14} />
+              )}
+              Download PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              disabled={!selected || busy}
+            >
+              <Printer size={14} />
+              Print Card
+            </button>
+            <button type="button" onClick={save} disabled={busy || !selected}>
+              <Save size={14} />
+              Save Record
+            </button>
+            <button
+              type="button"
+              onClick={openVerificationModal}
+              disabled={!selected}
+              style={{
+                borderColor: '#93c5fd',
+                color: '#1d4ed8',
+                background: '#eff6ff',
+              }}
+            >
+              <ShieldCheck size={14} />
+              Test QR Scan
+            </button>
+          </div>
+
+          <p className="preview-note no-print" style={{ textAlign: 'center' }}>
+            Standard CR80 portrait format (54mm × 85.6mm) · Exact 1:1 preview-to-PDF output
+          </p>
+        </section>
+
+        {/* Digital Identity Verification Certificate Modal */}
+        {verificationModalData && (
+          <DigitalVerificationModal
+            data={verificationModalData}
+            onClose={() => setVerificationModalData(null)}
+            onScanAgain={() => setIsScannerOpen(true)}
+            onSelectInStudio={
+              verificationModalData.dbId
+                ? () =>
+                    handleSelectPersonFromScan(
+                      (verificationModalData.type as 'student' | 'employee') ||
+                        'student',
+                      verificationModalData.dbId!
+                    )
+                : undefined
+            }
           />
         )}
 
-        <p className="preview-note">
-          Live ISO/IEC 7810 ID-1 portrait standard (54mm × 85.6mm) · Tap QR code
-          or click 'Test QR Scan' to preview live verification
-        </p>
-      </section>
-
-      {/* Digital Identity Verification Certificate Modal */}
-      {verificationModalData && (
-        <DigitalVerificationModal
-          data={verificationModalData}
-          onClose={() => setVerificationModalData(null)}
-          onScanAgain={() => setIsScannerOpen(true)}
-          onSelectInStudio={
-            verificationModalData.dbId
-              ? () =>
-                  handleSelectPersonFromScan(
-                    (verificationModalData.type as 'student' | 'employee') ||
-                      'student',
-                    verificationModalData.dbId!
-                  )
-              : undefined
-          }
+        {/* Real-time Camera QR Code Scanner */}
+        <QRScannerModal
+          isOpen={isScannerOpen}
+          onClose={() => setIsScannerOpen(false)}
+          onVerified={handleScanVerified}
+          onSelectPerson={handleSelectPersonFromScan}
         />
-      )}
-
-      {/* Real-time Camera QR Code Scanner */}
-      <QRScannerModal
-        isOpen={isScannerOpen}
-        onClose={() => setIsScannerOpen(false)}
-        onVerified={handleScanVerified}
-        onSelectPerson={handleSelectPersonFromScan}
-      />
       </div>
     </div>
   )
