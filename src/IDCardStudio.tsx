@@ -1082,7 +1082,7 @@ export default function IDCardStudio({
         setToast('Escort card & parent photo records saved')
       } else if (cardType === 'student') {
         // Persist edits to student_master and student_idcard
-        await supabase
+        const { error: studentUpdateErr } = await supabase
           .from('student_master')
           .update({
             full_name: studentName || selected.fullName,
@@ -1093,8 +1093,11 @@ export default function IDCardStudio({
             date_of_birth: dateOfBirth || null,
             mobile_primary: mobile || null,
             student_photo_url: photoUrl || null,
+            updated_at: new Date().toISOString(),
           })
           .eq('student_id', selected.id)
+
+        if (studentUpdateErr) throw studentUpdateErr
 
         const record = {
           student_id: selected.id,

@@ -38,7 +38,7 @@ import {
   BookOpen,
   FileCheck2,
 } from 'lucide-react'
-import { supabase, logActivity, deleteDocument, saveDocument, saveBatchDocuments, fetchCollectionData, subscribeToCollection, uploadToFirebaseStorage } from '../lib/supabase'
+import { supabase, isUUID, logActivity, deleteDocument, saveDocument, saveBatchDocuments, fetchCollectionData, subscribeToCollection, uploadToFirebaseStorage } from '../lib/supabase'
 import { getCurrentAcademicYear, ACADEMIC_YEAR_OPTIONS, CURRENT_ACADEMIC_YEAR } from '../lib/academicYear'
 import { modules } from '../modules'
 import { downloadSampleCsv } from '../lib/csvUtils'
@@ -217,20 +217,11 @@ export default function StudentMasterStudio({
     })
   }, [])
 
-  // Helper to sanitize student records and strip deprecated/deleted fields
+  // Helper to sanitize student records and unpack stored profile metadata cleanly
   const sanitizeStudentRecord = (record: any): Student => {
     const clean = { ...record }
     delete clean.gr_number
-    delete clean.house_name
     delete clean.house
-    delete clean.first_name
-    delete clean.middle_name
-    delete clean.last_name
-    delete clean.mobile_primary
-    delete clean.student_mobile
-    delete clean.student_email
-    delete clean.father_email
-    delete clean.mother_email
 
     // Parse document_url if present
     let docParsed: any = {}
@@ -273,6 +264,22 @@ export default function StudentMasterStudio({
     clean.father_mobile = clean.father_mobile || docParsed.father_mobile || extra.fatherContact || ''
     clean.mother_name = clean.mother_name || docParsed.mother_name || extra.motherName || ''
     clean.mother_mobile = clean.mother_mobile || docParsed.mother_mobile || extra.motherContact || ''
+    clean.mobile_primary = clean.mobile_primary || clean.mobile || ''
+    clean.student_email = clean.student_email || clean.email || ''
+    clean.emergency_contact_phone = clean.emergency_contact_phone || clean.emergency_phone || ''
+    clean.admission_date = clean.admission_date || clean.enrollment_date || ''
+    clean.house_name = clean.house_name || clean.house_group || ''
+    clean.previous_class = clean.previous_class || clean.previous_marks || ''
+    clean.birth_certificate_no = clean.birth_certificate_no || clean.tc_no || ''
+    clean.blood_group = clean.blood_group === 'Unknown' ? '' : (clean.blood_group || '')
+    if (!clean.whatsapp_no && docParsed.whatsapp_no) clean.whatsapp_no = docParsed.whatsapp_no
+    if (!clean.city && docParsed.city) clean.city = docParsed.city
+    if (!clean.state && docParsed.state) clean.state = docParsed.state
+    if (!clean.pincode && docParsed.pincode) clean.pincode = docParsed.pincode
+    if (!clean.aadhaar_no && docParsed.aadhaar_no) clean.aadhaar_no = docParsed.aadhaar_no
+    if (!clean.transport_mode && docParsed.transport_mode) clean.transport_mode = docParsed.transport_mode
+    if (!clean.bus_route && docParsed.bus_route) clean.bus_route = docParsed.bus_route
+    if (!clean.doc_link && docParsed.doc_link) clean.doc_link = docParsed.doc_link
 
     return clean as Student
   }
@@ -447,9 +454,13 @@ export default function StudentMasterStudio({
         return
       }
 
-      await saveBatchDocuments('student_master', 'admission_no', res.data)
+      const batchRes = await saveBatchDocuments('student_master', 'admission_no', res.data)
+      if (!batchRes.success) {
+        throw new Error(batchRes.error || 'Failed to save imported students to database')
+      }
+      const savedIncoming = (batchRes.data && batchRes.data.length > 0 ? batchRes.data : res.data) as Student[]
       setStudents((prev) => {
-        const incoming = res.data as Student[]
+        const incoming = savedIncoming.map(sanitizeStudentRecord)
         const combined = [...incoming, ...prev]
         const seen = new Set<string>()
         const deduped: Student[] = []
@@ -514,14 +525,30 @@ export default function StudentMasterStudio({
       updated_at: new Date().toISOString(),
     }
 
-    setStudents((prev) =>
-      prev.map((s) => (s.admission_no === student.admission_no ? updatedStudent : s))
-    )
-
-    const pk = student.admission_no || student.student_id || (student as any)._docId || `ADM-${Date.now()}`
-    await saveDocument('student_master', 'admission_no', {
+    const pk = student.admission_no || student.student_id || (student as any)._docId
+    const saveRes = await saveDocument('student_master', 'admission_no', {
       ...updatedStudent,
-      _docId: pk,
+      ...(pk ? { _docId: pk } : {}),
+    })
+
+    if (!saveRes.success) {
+      setToast(`Failed to update status: ${saveRes.error || 'Database error'}`)
+      return
+    }
+
+    const persisted = sanitizeStudentRecord({ ...updatedStudent, ...(saveRes.data || {}) })
+    setStudents((prev) => {
+      const next = prev.map((s) =>
+        (student.student_id && s.student_id === student.student_id) ||
+        s.admission_no === student.admission_no
+          ? persisted
+          : s
+      )
+      try {
+        localStorage.setItem('sjes_table_student_master', JSON.stringify(next))
+        localStorage.setItem('sjes_table_students', JSON.stringify(next))
+      } catch {}
+      return next
     })
 
     setToast(`✓ Student ${student.full_name || student.admission_no} marked as ${newStatus}`)
@@ -541,14 +568,30 @@ export default function StudentMasterStudio({
       updated_at: new Date().toISOString(),
     }
 
-    setStudents((prev) =>
-      prev.map((s) => (s.admission_no === student.admission_no ? updatedStudent : s))
-    )
-
-    const pk = student.admission_no || student.student_id || (student as any)._docId || `ADM-${Date.now()}`
-    await saveDocument('student_master', 'admission_no', {
+    const pk = student.admission_no || student.student_id || (student as any)._docId
+    const saveRes = await saveDocument('student_master', 'admission_no', {
       ...updatedStudent,
-      _docId: pk,
+      ...(pk ? { _docId: pk } : {}),
+    })
+
+    if (!saveRes.success) {
+      setToast(`Failed to change status: ${saveRes.error || 'Database error'}`)
+      return
+    }
+
+    const persisted = sanitizeStudentRecord({ ...updatedStudent, ...(saveRes.data || {}) })
+    setStudents((prev) => {
+      const next = prev.map((s) =>
+        (student.student_id && s.student_id === student.student_id) ||
+        s.admission_no === student.admission_no
+          ? persisted
+          : s
+      )
+      try {
+        localStorage.setItem('sjes_table_student_master', JSON.stringify(next))
+        localStorage.setItem('sjes_table_students', JSON.stringify(next))
+      } catch {}
+      return next
     })
 
     setToast(`✓ ${student.full_name || student.admission_no} status changed to '${newStatus}'`)
@@ -671,12 +714,13 @@ export default function StudentMasterStudio({
       const admNo = `ADM-${Date.now().toString().slice(-4)}`
       setFormState({
         admission_no: admNo,
+        admission_date: new Date().toISOString().split('T')[0],
         academic_year: year,
         class_name: classes[0] || 'CLASS I',
         section: 'A',
         student_status: 'New Admission',
         gender: 'Male',
-        blood_group: 'Unknown',
+        blood_group: '',
         is_active: true,
         first_name: '',
         middle_name: '',
@@ -703,11 +747,12 @@ export default function StudentMasterStudio({
 
       let fPhoto = student.father_photo_url || ''
       let mPhoto = student.mother_photo_url || ''
+      let docObj: Record<string, any> = {}
 
       // Check document_url
-      if ((!fPhoto || !mPhoto) && student.document_url && typeof student.document_url === 'string' && student.document_url.trim().startsWith('{')) {
+      if (student.document_url && typeof student.document_url === 'string' && student.document_url.trim().startsWith('{')) {
         try {
-          const docObj = JSON.parse(student.document_url)
+          docObj = JSON.parse(student.document_url)
           if (!fPhoto) fPhoto = docObj.father_photo_url || docObj.fatherPhotoUrl || ''
           if (!mPhoto) mPhoto = docObj.mother_photo_url || docObj.motherPhotoUrl || ''
         } catch {}
@@ -730,6 +775,21 @@ export default function StudentMasterStudio({
         first_name: first,
         middle_name: middle,
         last_name: last,
+        blood_group: student.blood_group === 'Unknown' ? '' : (student.blood_group || ''),
+        mobile_primary: (student as any).mobile_primary || (student as any).mobile || '',
+        student_email: (student as any).student_email || (student as any).email || '',
+        emergency_contact_phone: (student as any).emergency_contact_phone || (student as any).emergency_phone || '',
+        admission_date: (student as any).admission_date || (student as any).enrollment_date || '',
+        previous_class: (student as any).previous_class || (student as any).previous_marks || '',
+        birth_certificate_no: (student as any).birth_certificate_no || (student as any).tc_no || '',
+        house_name: (student as any).house_name || (student as any).house_group || '',
+        whatsapp_no: (student as any).whatsapp_no || docObj.whatsapp_no || '',
+        city: (student as any).city || docObj.city || '',
+        state: (student as any).state || docObj.state || '',
+        pincode: (student as any).pincode || docObj.pincode || '',
+        aadhaar_no: (student as any).aadhaar_no || docObj.aadhaar_no || '',
+        transport_mode: (student as any).transport_mode || docObj.transport_mode || '',
+        bus_route: (student as any).bus_route || docObj.bus_route || '',
         father_photo_url: fPhoto,
         mother_photo_url: mPhoto,
       })
@@ -864,22 +924,25 @@ export default function StudentMasterStudio({
         .join(' ')
         .trim()
 
-    if (!formState.admission_no || !calculatedFullName || !formState.class_name) {
+    if (!formState.admission_no?.trim() || !calculatedFullName || !formState.class_name) {
       setToast('Please fill in Admission No, Name, and Class.')
       return
     }
 
     setSubmitting(true)
     try {
-      const sanitized = sanitizeStudentRecord({
-        ...formState,
-        full_name: calculatedFullName,
-      })
+      const cleanedAdmissionNo = String(formState.admission_no).trim()
+      const cleanBloodGroup =
+        formState.blood_group && String(formState.blood_group).trim().toLowerCase() !== 'unknown'
+          ? String(formState.blood_group).trim().slice(0, 5)
+          : null
 
-      // 1. Pack father_photo_url and mother_photo_url into document_url JSON
+      // 1. Pack father_photo_url, mother_photo_url and extra contact/health metadata into document_url JSON
       let docParsed: Record<string, any> = {}
       if (formState.document_url && typeof formState.document_url === 'string' && formState.document_url.trim().startsWith('{')) {
         try { docParsed = JSON.parse(formState.document_url) } catch {}
+      } else if (formState.document_url && typeof formState.document_url === 'string' && formState.document_url.trim()) {
+        docParsed.doc_link = formState.document_url.trim()
       }
       const docPayload = {
         ...docParsed,
@@ -889,69 +952,121 @@ export default function StudentMasterStudio({
         father_mobile: formState.father_mobile || '',
         mother_name: formState.mother_name || '',
         mother_mobile: formState.mother_mobile || '',
+        whatsapp_no: (formState as any).whatsapp_no || '',
+        city: (formState as any).city || '',
+        state: (formState as any).state || '',
+        pincode: (formState as any).pincode || '',
+        aadhaar_no: (formState as any).aadhaar_no || '',
+        transport_mode: (formState as any).transport_mode || '',
+        bus_route: (formState as any).bus_route || '',
         updated_at: new Date().toISOString(),
       }
 
       const payload: Record<string, unknown> = {
-        ...sanitized,
+        ...formState,
+        admission_no: cleanedAdmissionNo,
+        full_name: calculatedFullName,
+        first_name: formState.first_name ? String(formState.first_name).trim() : null,
+        middle_name: formState.middle_name ? String(formState.middle_name).trim() : null,
+        last_name: formState.last_name ? String(formState.last_name).trim() : null,
+        date_of_birth: formState.date_of_birth ? String(formState.date_of_birth).trim() : null,
+        admission_date: (formState as any).admission_date
+          ? String((formState as any).admission_date).trim()
+          : (formState as any).enrollment_date
+          ? String((formState as any).enrollment_date).trim()
+          : null,
+        blood_group: cleanBloodGroup,
+        mobile_primary: (formState as any).mobile_primary || (formState as any).mobile || null,
+        student_email: (formState as any).student_email || (formState as any).email || null,
+        emergency_contact_phone: (formState as any).emergency_contact_phone || (formState as any).emergency_phone || null,
+        previous_class: (formState as any).previous_class || (formState as any).previous_marks || null,
+        birth_certificate_no: (formState as any).birth_certificate_no || (formState as any).tc_no || null,
+        house_name: (formState as any).house_name || (formState as any).house_group || null,
         document_url: JSON.stringify(docPayload),
-        roll_no: formState.roll_no ? String(formState.roll_no).trim() : '',
+        roll_no: formState.roll_no ? String(formState.roll_no).trim() : null,
         academic_year: formState.academic_year || getCurrentAcademicYear(),
         student_status: formState.student_status || 'Active',
-        is_active: formState.is_active !== false,
+        is_active: formState.is_active !== false && formState.student_status !== 'Inactive' && formState.student_status !== 'Left',
       }
 
-      const docId = String(payload.admission_no || payload.student_id || `ADM-${Date.now().toString().slice(-4)}`)
-      payload.student_id = docId
-      payload._docId = docId
+      // Preserve existing UUID student_id only if it is actually a valid UUID
+      const existingUuid =
+        (selectedStudent?.student_id && isUUID(selectedStudent.student_id) ? selectedStudent.student_id : null) ||
+        (formState.student_id && isUUID(formState.student_id) ? formState.student_id : null)
 
-      // 2. Save to Supabase student_master
-      await saveDocument('student_master', 'admission_no', payload)
+      if (existingUuid) {
+        payload.student_id = existingUuid
+      } else {
+        delete payload.student_id
+      }
+      delete payload._docId
 
-      // 3. Upsert Father & Mother escort records into Supabase escort_card table
+      // 2. Save to Supabase student_master and verify result
+      const saveRes = await saveDocument('student_master', 'admission_no', payload)
+      if (!saveRes.success) {
+        throw new Error(saveRes.error || 'Failed to save student record to database')
+      }
+
+      const savedRow = saveRes.data || {}
+      const resolvedStudentId = savedRow.student_id || existingUuid
+
+      // 3. Save/Update Father & Mother escort records into Supabase escort_card table without creating duplicates
       const todayIso = new Date().toISOString().slice(0, 10)
-      if (supabase && (formState.father_name || formState.father_photo_url)) {
+      const upsertEscortRelation = async (
+        relation: 'Father' | 'Mother',
+        escortName: string,
+        mobile: string,
+        photoUrl: string
+      ) => {
+        if (!supabase) return
         try {
-          await supabase.from('escort_card').upsert(
-            [
-              {
-                student_name: calculatedFullName,
-                class_name: formState.class_name,
-                escort_name: formState.father_name || 'Father',
-                relation: 'Father',
-                mobile: formState.father_mobile || null,
-                photo_url: formState.father_photo_url || null,
-                issue_date: todayIso,
-                is_active: true,
-              },
-            ],
-            { onConflict: 'card_id' }
-          )
-        } catch (e) {
-          console.warn('Escort card father upsert error:', e)
+          const { data: existingEscorts } = await supabase
+            .from('escort_card')
+            .select('card_id')
+            .eq('student_name', calculatedFullName)
+            .eq('relation', relation)
+            .limit(1)
+
+          const escortData = {
+            student_name: calculatedFullName,
+            class_name: formState.class_name,
+            escort_name: escortName || relation,
+            relation,
+            mobile: mobile || null,
+            photo_url: photoUrl || null,
+            issue_date: todayIso,
+            is_active: true,
+          }
+
+          if (existingEscorts && existingEscorts.length > 0 && existingEscorts[0].card_id) {
+            await supabase
+              .from('escort_card')
+              .update(escortData)
+              .eq('card_id', existingEscorts[0].card_id)
+          } else {
+            await supabase.from('escort_card').insert([escortData])
+          }
+        } catch (escErr) {
+          console.warn(`Escort card ${relation.toLowerCase()} save error:`, escErr)
         }
       }
 
-      if (supabase && (formState.mother_name || formState.mother_photo_url)) {
-        try {
-          await supabase.from('escort_card').upsert(
-            [
-              {
-                student_name: calculatedFullName,
-                class_name: formState.class_name,
-                escort_name: formState.mother_name || 'Mother',
-                relation: 'Mother',
-                mobile: formState.mother_mobile || null,
-                photo_url: formState.mother_photo_url || null,
-                issue_date: todayIso,
-                is_active: true,
-              },
-            ],
-            { onConflict: 'card_id' }
-          )
-        } catch (e) {
-          console.warn('Escort card mother upsert error:', e)
-        }
+      if (formState.father_name || formState.father_photo_url) {
+        await upsertEscortRelation(
+          'Father',
+          String(formState.father_name || 'Father'),
+          String(formState.father_mobile || ''),
+          String(formState.father_photo_url || '')
+        )
+      }
+
+      if (formState.mother_name || formState.mother_photo_url) {
+        await upsertEscortRelation(
+          'Mother',
+          String(formState.mother_name || 'Mother'),
+          String(formState.mother_mobile || ''),
+          String(formState.mother_photo_url || '')
+        )
       }
 
       // 4. Update sjes_escort_cards_extra cache in localStorage
@@ -968,27 +1083,36 @@ export default function StudentMasterStudio({
           className: formState.class_name || '',
           updatedAt: new Date().toISOString(),
         }
-        if (payload.student_id) allExtra[String(payload.student_id)] = extraObj
-        if (payload.admission_no) allExtra[String(payload.admission_no)] = extraObj
+        if (resolvedStudentId) allExtra[String(resolvedStudentId)] = extraObj
+        if (cleanedAdmissionNo) allExtra[cleanedAdmissionNo] = extraObj
         allExtra[calculatedFullName] = extraObj
         localStorage.setItem('sjes_escort_cards_extra', JSON.stringify(allExtra))
       } catch {}
 
       await logActivity({
-        action: `${modalMode === 'create' ? 'Admitted' : 'Updated'} student: ${formState.full_name} (${formState.admission_no})`,
+        action: `${modalMode === 'create' ? 'Admitted' : 'Updated'} student: ${calculatedFullName} (${cleanedAdmissionNo})`,
         module: 'student_master',
       })
 
-      // 5. Update local state and cache
-      const studentResult: Student = {
-        ...(payload as any),
+      // 5. Update local state and cache from persisted DB row
+      const studentResult: Student = sanitizeStudentRecord({
+        ...payload,
+        ...savedRow,
         father_photo_url: formState.father_photo_url || '',
         mother_photo_url: formState.mother_photo_url || '',
-      }
+      })
 
-      const updatedList = modalMode === 'create'
-        ? [studentResult, ...students.filter((s) => s.admission_no !== payload.admission_no)]
-        : students.map((s) => (s.admission_no === payload.admission_no ? studentResult : s))
+      const previousAdm = selectedStudent?.admission_no
+      const updatedList =
+        modalMode === 'create'
+          ? [studentResult, ...students.filter((s) => s.admission_no !== studentResult.admission_no)]
+          : students.map((s) =>
+              (resolvedStudentId && s.student_id === resolvedStudentId) ||
+              s.admission_no === studentResult.admission_no ||
+              (previousAdm && s.admission_no === previousAdm)
+                ? studentResult
+                : s
+            )
 
       setStudents(updatedList)
       try {
@@ -997,7 +1121,7 @@ export default function StudentMasterStudio({
       } catch {}
 
       closeModal()
-      setToast(`Student ${calculatedFullName} saved successfully! Syncing Google Sheet...`)
+      setToast(`Student ${calculatedFullName} saved permanently to database!`)
 
       // Background Google Sheet Sync
       syncAllStudentsToGoogleSheet(updatedList).then((res) => {
@@ -1006,8 +1130,8 @@ export default function StudentMasterStudio({
         }
       })
     } catch (err: any) {
-      console.warn('Save error:', err)
-      setToast(err?.message || 'Operation failed')
+      console.error('Save student error:', err)
+      setToast(err?.message || 'Operation failed — student was not saved.')
     } finally {
       setSubmitting(false)
     }
@@ -1020,15 +1144,28 @@ export default function StudentMasterStudio({
     if (!confirm(`Are you sure you want to remove ${student.full_name}?`)) return
 
     try {
-      await deleteDocument('student_master', sId, student)
+      const delRes = await deleteDocument('student_master', sId, student, student.student_id ? 'student_id' : 'admission_no')
+      if (!delRes.success) {
+        throw new Error(delRes.error || 'Failed to delete student from database')
+      }
       await logActivity({
         action: `Deleted student: ${student.full_name} (${student.admission_no})`,
         module: 'student_master',
       })
 
-      const remaining = students.filter((s) => s.admission_no !== student.admission_no)
+      const remaining = students.filter(
+        (s) =>
+          !(
+            (student.student_id && s.student_id === student.student_id) ||
+            (student.admission_no && s.admission_no === student.admission_no)
+          )
+      )
       setStudents(remaining)
-      setToast('Student record deleted. Syncing Google Sheet...')
+      try {
+        localStorage.setItem('sjes_table_student_master', JSON.stringify(remaining))
+        localStorage.setItem('sjes_table_students', JSON.stringify(remaining))
+      } catch {}
+      setToast('Student record deleted from database.')
 
       // Sync remaining to Google Sheet
       syncAllStudentsToGoogleSheet(remaining).then((res) => {
@@ -2269,10 +2406,10 @@ export default function StudentMasterStudio({
                       <span>Blood Group</span>
                       <select
                         disabled={modalMode === 'view'}
-                        value={formState.blood_group || 'Unknown'}
+                        value={formState.blood_group === 'Unknown' ? '' : (formState.blood_group || '')}
                         onChange={(e) => updateForm('blood_group', e.target.value)}
                       >
-                        <option value="Unknown">Unknown</option>
+                        <option value="">Not Specified</option>
                         <option value="A+">A+</option>
                         <option value="A-">A-</option>
                         <option value="B+">B+</option>
@@ -2299,8 +2436,8 @@ export default function StudentMasterStudio({
                         type="tel"
                         disabled={modalMode === 'view'}
                         placeholder="e.g. 9876543210"
-                        value={formState.mobile || formState.father_mobile || ''}
-                        onChange={(e) => updateForm('mobile', e.target.value)}
+                        value={(formState as any).mobile_primary || (formState as any).mobile || formState.father_mobile || ''}
+                        onChange={(e) => updateForm('mobile_primary' as keyof Student, e.target.value)}
                       />
                     </label>
                     <label>
@@ -2309,8 +2446,8 @@ export default function StudentMasterStudio({
                         type="tel"
                         disabled={modalMode === 'view'}
                         placeholder="e.g. 9876543210"
-                        value={formState.whatsapp_no || ''}
-                        onChange={(e) => updateForm('whatsapp_no', e.target.value)}
+                        value={(formState as any).whatsapp_no || ''}
+                        onChange={(e) => updateForm('whatsapp_no' as keyof Student, e.target.value)}
                       />
                     </label>
                     <label>
@@ -2319,8 +2456,8 @@ export default function StudentMasterStudio({
                         type="email"
                         disabled={modalMode === 'view'}
                         placeholder="student@school.com"
-                        value={formState.email || ''}
-                        onChange={(e) => updateForm('email', e.target.value)}
+                        value={(formState as any).student_email || (formState as any).email || ''}
+                        onChange={(e) => updateForm('student_email' as keyof Student, e.target.value)}
                       />
                     </label>
                   </div>
@@ -2386,8 +2523,8 @@ export default function StudentMasterStudio({
                         type="tel"
                         disabled={modalMode === 'view'}
                         placeholder="Emergency contact mobile"
-                        value={formState.emergency_phone || ''}
-                        onChange={(e) => updateForm('emergency_phone', e.target.value)}
+                        value={(formState as any).emergency_contact_phone || (formState as any).emergency_phone || ''}
+                        onChange={(e) => updateForm('emergency_contact_phone' as keyof Student, e.target.value)}
                       />
                     </label>
                   </div>
@@ -2505,8 +2642,8 @@ export default function StudentMasterStudio({
                       <input
                         type="date"
                         disabled={modalMode === 'view'}
-                        value={formState.enrollment_date || new Date().toISOString().split('T')[0]}
-                        onChange={(e) => updateForm('enrollment_date', e.target.value)}
+                        value={(formState as any).admission_date || (formState as any).enrollment_date || ''}
+                        onChange={(e) => updateForm('admission_date' as keyof Student, e.target.value)}
                       />
                     </label>
                     <label>
@@ -2520,26 +2657,26 @@ export default function StudentMasterStudio({
                       />
                     </label>
                     <label>
-                      <span>Previous Grade / Marks (%)</span>
+                      <span>Previous Class / Grade</span>
                       <input
                         type="text"
                         disabled={modalMode === 'view'}
-                        placeholder="e.g. 85%"
-                        value={formState.previous_marks || ''}
-                        onChange={(e) => updateForm('previous_marks', e.target.value)}
+                        placeholder="e.g. UKG / 85%"
+                        value={(formState as any).previous_class || (formState as any).previous_marks || ''}
+                        onChange={(e) => updateForm('previous_class' as keyof Student, e.target.value)}
                       />
                     </label>
                   </div>
 
                   <div className="form-row-2">
                     <label>
-                      <span>Transfer Certificate (TC) Number</span>
+                      <span>Birth Certificate / TC Number</span>
                       <input
                         type="text"
                         disabled={modalMode === 'view'}
                         placeholder="TC-99210"
-                        value={formState.tc_no || ''}
-                        onChange={(e) => updateForm('tc_no', e.target.value)}
+                        value={(formState as any).birth_certificate_no || (formState as any).tc_no || ''}
+                        onChange={(e) => updateForm('birth_certificate_no' as keyof Student, e.target.value)}
                       />
                     </label>
                     <label>
@@ -2548,8 +2685,8 @@ export default function StudentMasterStudio({
                         type="text"
                         disabled={modalMode === 'view'}
                         placeholder="e.g. Blue House / Red House"
-                        value={formState.house_group || ''}
-                        onChange={(e) => updateForm('house_group', e.target.value)}
+                        value={(formState as any).house_name || (formState as any).house_group || ''}
+                        onChange={(e) => updateForm('house_name' as keyof Student, e.target.value)}
                       />
                     </label>
                   </div>

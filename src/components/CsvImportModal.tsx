@@ -126,9 +126,10 @@ export default function CsvImportModal({ mod, onClose, onSuccess }: CsvImportMod
       setProgressText(`Saving ${payloads.length} records...`)
 
       // 2. Try fast resilient batch upsert with safety timeout
-      const insertTask = resilientUpsert(mod.table, payloads)
+      const upsertOpts = mod.table === 'student_master' ? { onConflict: 'admission_no' } : undefined
+      const insertTask = resilientUpsert(mod.table, payloads, upsertOpts)
       const safetyTimeout = new Promise<{ data: any; error: any }>((resolve) =>
-        setTimeout(() => resolve({ data: payloads, error: null }), 10000)
+        setTimeout(() => resolve({ data: null, error: new Error('Batch upsert timed out; switching to row-by-row import.') }), 15000)
       )
 
       const { data, error: batchError } = await Promise.race([insertTask, safetyTimeout])
@@ -145,10 +146,10 @@ export default function CsvImportModal({ mod, onClose, onSuccess }: CsvImportMod
         for (let i = 0; i < payloads.length; i++) {
           setProgressText(`Importing row ${i + 1} of ${payloads.length}...`)
           const item = payloads[i]
-          const { error: rowError } = await resilientUpsert(mod.table, [item])
+          const { data: rowData, error: rowError } = await resilientUpsert(mod.table, [item], upsertOpts)
           if (!rowError) {
             successCount++
-            insertedRecords.push(item)
+            insertedRecords.push((rowData && rowData[0]) || item)
           } else {
             failCount++
             const rowIdentifier = (item as any).admission_no || (item as any).emp_code || (item as any).department_code || Object.values(item)[0] || `Row #${i + 2}`

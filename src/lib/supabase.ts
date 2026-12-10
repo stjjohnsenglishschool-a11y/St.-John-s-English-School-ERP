@@ -205,6 +205,15 @@ export const TABLE_KNOWN_COLUMNS: Record<string, string[]> = {
   ]
 }
 
+const DATE_COLUMNS = new Set([
+  'date_of_birth', 'admission_date', 'date_of_joining', 'confirmation_date',
+  'resignation_date', 'last_working_date', 'date_of_leaving', 'payment_date',
+  'issue_date', 'valid_until', 'from_date', 'to_date', 'offer_date',
+  'joining_date', 'effective_date', 'attendance_date', 'purchase_date',
+  'warranty_expiry', 'last_purchase_date', 'expiry_date', 'assigned_date',
+  'due_date', 'transaction_date', 'entry_date', 'expense_date', 'income_date'
+])
+
 /**
  * Strips synthetic frontend fields (_docId, _id) and non-existent columns for Supabase PostgreSQL
  */
@@ -213,11 +222,19 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
   const clean: Record<string, any> = {}
   const knownCols = tableName && TABLE_KNOWN_COLUMNS[tableName] ? new Set(TABLE_KNOWN_COLUMNS[tableName]) : null
 
-  // Special preservation for student_master parent photos, TC & promotion metadata into document_url
+  // Special preservation for student_master parent photos, extra contact/health fields, TC & promotion metadata into document_url
   if (
     tableName === 'student_master' &&
     (record.father_photo_url ||
       record.mother_photo_url ||
+      record.whatsapp_no ||
+      record.city ||
+      record.state ||
+      record.pincode ||
+      record.aadhaar_no ||
+      record.transport_mode ||
+      record.bus_route ||
+      record.doc_link ||
       record.tc_number ||
       record.tc_issue_date ||
       record.promotion_history ||
@@ -231,13 +248,22 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
       } catch {}
     } else if (existingDoc && typeof existingDoc === 'string' && existingDoc.trim()) {
       docParsed.file_url = existingDoc.trim()
+      docParsed.doc_link = existingDoc.trim()
     }
-    if (record.father_photo_url) docParsed.father_photo_url = record.father_photo_url
-    if (record.mother_photo_url) docParsed.mother_photo_url = record.mother_photo_url
-    if (record.father_name) docParsed.father_name = record.father_name
-    if (record.father_mobile) docParsed.father_mobile = record.father_mobile
-    if (record.mother_name) docParsed.mother_name = record.mother_name
-    if (record.mother_mobile) docParsed.mother_mobile = record.mother_mobile
+    if (record.father_photo_url !== undefined) docParsed.father_photo_url = record.father_photo_url || ''
+    if (record.mother_photo_url !== undefined) docParsed.mother_photo_url = record.mother_photo_url || ''
+    if (record.father_name !== undefined) docParsed.father_name = record.father_name || ''
+    if (record.father_mobile !== undefined) docParsed.father_mobile = record.father_mobile || ''
+    if (record.mother_name !== undefined) docParsed.mother_name = record.mother_name || ''
+    if (record.mother_mobile !== undefined) docParsed.mother_mobile = record.mother_mobile || ''
+    if (record.whatsapp_no !== undefined) docParsed.whatsapp_no = record.whatsapp_no || ''
+    if (record.city !== undefined) docParsed.city = record.city || ''
+    if (record.state !== undefined) docParsed.state = record.state || ''
+    if (record.pincode !== undefined) docParsed.pincode = record.pincode || ''
+    if (record.aadhaar_no !== undefined) docParsed.aadhaar_no = record.aadhaar_no || ''
+    if (record.transport_mode !== undefined) docParsed.transport_mode = record.transport_mode || ''
+    if (record.bus_route !== undefined) docParsed.bus_route = record.bus_route || ''
+    if (record.doc_link !== undefined) docParsed.doc_link = record.doc_link || ''
     if (record.tc_number !== undefined) docParsed.tc_number = record.tc_number
     if (record.tc_issue_date !== undefined) docParsed.tc_issue_date = record.tc_issue_date
     if (record.tc_leaving_reason !== undefined) docParsed.tc_leaving_reason = record.tc_leaving_reason
@@ -393,6 +419,54 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
     if (key === 'remarks' && clean.remarks) {
       continue
     }
+    // Convert empty strings on PostgreSQL date columns to null
+    if (DATE_COLUMNS.has(key) && typeof record[key] === 'string' && record[key].trim() === '') {
+      clean[key] = null
+      continue
+    }
+    // Enforce blood_group varchar(5) constraint safely (e.g. 'Unknown' -> null)
+    if (key === 'blood_group') {
+      const bg = typeof record[key] === 'string' ? record[key].trim() : ''
+      if (!bg || bg.toLowerCase() === 'unknown' || bg.toLowerCase() === 'not specified' || bg.length > 5) {
+        clean[key] = null
+      } else {
+        clean[key] = bg
+      }
+      continue
+    }
+    // Enforce student_master varchar limits cleanly so inserts/updates never fail on length
+    if (tableName === 'student_master' && typeof record[key] === 'string') {
+      const trimmed = record[key].trim()
+      if (key === 'academic_year') {
+        clean[key] = trimmed ? trimmed.slice(0, 10) : null
+        continue
+      }
+      if (key === 'roll_no') {
+        clean[key] = trimmed ? trimmed.slice(0, 20) : null
+        continue
+      }
+      if (key === 'gender') {
+        clean[key] = trimmed ? trimmed.slice(0, 10) : null
+        continue
+      }
+      if (
+        key === 'mobile_primary' ||
+        key === 'father_mobile' ||
+        key === 'mother_mobile' ||
+        key === 'father_whatsapp' ||
+        key === 'mother_whatsapp' ||
+        key === 'guardian_mobile' ||
+        key === 'emergency_contact_phone' ||
+        key === 'doctor_phone'
+      ) {
+        clean[key] = trimmed ? trimmed.slice(0, 15) : null
+        continue
+      }
+      if (key === 'full_name' || key === 'first_name' || key === 'middle_name' || key === 'last_name') {
+        clean[key] = trimmed.slice(0, 80)
+        continue
+      }
+    }
     clean[key] = record[key]
   }
   return clean
@@ -485,7 +559,8 @@ export async function resilientUpdate(
  */
 export async function resilientUpsert(
   tableName: string,
-  records: Record<string, any>[]
+  records: Record<string, any>[],
+  options?: { onConflict?: string }
 ): Promise<{ data: any; error: any; strippedColumns?: string[] }> {
   if (!records || records.length === 0) {
     return { data: [], error: null, strippedColumns: [] }
@@ -493,9 +568,17 @@ export async function resilientUpsert(
 
   let currentRecords = records.map((r) => sanitizePayload(r, tableName))
   const strippedColumns: string[] = []
+  const effectiveOnConflict =
+    options?.onConflict ||
+    (tableName === 'student_master' && currentRecords.every((r) => Boolean(r.admission_no) && !r.student_id)
+      ? 'admission_no'
+      : undefined)
 
   for (let attempt = 0; attempt < 25; attempt++) {
-    const { data, error } = await supabase.from(tableName).upsert(currentRecords).select()
+    const query = effectiveOnConflict
+      ? supabase.from(tableName).upsert(currentRecords, { onConflict: effectiveOnConflict }).select()
+      : supabase.from(tableName).upsert(currentRecords).select()
+    const { data, error } = await query
     if (!error) {
       return { data, error: null, strippedColumns }
     }
@@ -772,14 +855,41 @@ export async function saveSupabaseRecord(
           }
         }
       }
-    } else if (tableName === 'student_master' && record.admission_no) {
-      const updateRes = await resilientUpdate(tableName, record, 'admission_no', record.admission_no)
-      if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
-        resData = updateRes.data[0]
+    } else if (tableName === 'student_master' && (record.admission_no || (record.student_id && isUUID(record.student_id)))) {
+      let updatedRow: any = null
+      let updateErr: any = null
+
+      if (record.student_id && isUUID(record.student_id)) {
+        const updateById = await resilientUpdate(tableName, record, 'student_id', record.student_id)
+        if (updateById.error) {
+          updateErr = updateById.error
+        } else if (updateById.data && updateById.data.length > 0) {
+          updatedRow = updateById.data[0]
+        }
+      }
+
+      if (!updatedRow && !updateErr && record.admission_no) {
+        const updateByAdm = await resilientUpdate(tableName, record, 'admission_no', record.admission_no)
+        if (updateByAdm.error) {
+          updateErr = updateByAdm.error
+        } else if (updateByAdm.data && updateByAdm.data.length > 0) {
+          updatedRow = updateByAdm.data[0]
+        }
+      }
+
+      if (updatedRow) {
+        resData = updatedRow
+      } else if (updateErr) {
+        resError = updateErr.message || String(updateErr)
       } else {
-        const upsertRes = await resilientUpsert(tableName, [record])
-        if (upsertRes.error) resError = upsertRes.error.message
-        else resData = upsertRes.data?.[0]
+        const upsertRes = await resilientUpsert(tableName, [record], { onConflict: 'admission_no' })
+        if (upsertRes.error) {
+          resError = upsertRes.error.message
+        } else if (upsertRes.data && upsertRes.data.length > 0) {
+          resData = upsertRes.data[0]
+        } else {
+          resError = 'Database did not return the saved student record (check RLS/permissions).'
+        }
       }
     } else if (tableName === 'fees_collection' && record.fee_id && isUUID(record.fee_id)) {
       const updateRes = await resilientUpdate(tableName, record, 'fee_id', record.fee_id)
@@ -1110,10 +1220,18 @@ export async function fetchCollectionData<T = any>(collectionName: string): Prom
           if (!row.mother_photo_url && (doc.mother_photo_url || doc.motherPhotoUrl)) {
             row.mother_photo_url = doc.mother_photo_url || doc.motherPhotoUrl
           }
-          if (!row.father_name && doc.father_name) row.father_name = doc.father_name
-          if (!row.father_mobile && doc.father_mobile) row.father_mobile = doc.father_mobile
-          if (!row.mother_name && doc.mother_name) row.mother_name = doc.mother_name
-          if (!row.mother_mobile && doc.mother_mobile) row.mother_mobile = doc.mother_mobile
+          if (doc.father_name !== undefined && !row.father_name) row.father_name = doc.father_name
+          if (doc.father_mobile !== undefined && !row.father_mobile) row.father_mobile = doc.father_mobile
+          if (doc.mother_name !== undefined && !row.mother_name) row.mother_name = doc.mother_name
+          if (doc.mother_mobile !== undefined && !row.mother_mobile) row.mother_mobile = doc.mother_mobile
+          if (doc.whatsapp_no !== undefined && !row.whatsapp_no) row.whatsapp_no = doc.whatsapp_no
+          if (doc.city !== undefined && !row.city) row.city = doc.city
+          if (doc.state !== undefined && !row.state) row.state = doc.state
+          if (doc.pincode !== undefined && !row.pincode) row.pincode = doc.pincode
+          if (doc.aadhaar_no !== undefined && !row.aadhaar_no) row.aadhaar_no = doc.aadhaar_no
+          if (doc.transport_mode !== undefined && !row.transport_mode) row.transport_mode = doc.transport_mode
+          if (doc.bus_route !== undefined && !row.bus_route) row.bus_route = doc.bus_route
+          if (doc.doc_link !== undefined && !row.doc_link) row.doc_link = doc.doc_link
           if (doc.tc_number !== undefined && !row.tc_number) row.tc_number = doc.tc_number
           if (doc.tc_issue_date !== undefined && !row.tc_issue_date) row.tc_issue_date = doc.tc_issue_date
           if (doc.tc_leaving_reason !== undefined && !row.tc_leaving_reason) row.tc_leaving_reason = doc.tc_leaving_reason
@@ -1535,7 +1653,7 @@ export async function saveDocument(
   collectionName: string,
   primaryKeyName: string,
   data: Record<string, any>
-): Promise<{ success: boolean; id: string; error?: string; strippedColumns?: string[] }> {
+): Promise<{ success: boolean; id: string; data?: Record<string, any>; error?: string; strippedColumns?: string[] }> {
   try {
     const isUuidCol = primaryKeyName.endsWith('_id') || primaryKeyName === 'id'
     let docId = data[primaryKeyName] || data._docId || data.id || data.emp_code || data.admission_no || data.code
@@ -1626,6 +1744,7 @@ export async function saveDocument(
     return {
       success: true,
       id: String(res.data?.[primaryKeyName] || docId || ''),
+      data: res.data,
       ...(res.strippedColumns?.length ? { strippedColumns: res.strippedColumns } : {}),
     }
   } catch (err: any) {
@@ -1641,8 +1760,8 @@ export async function saveBatchDocuments(
   collectionName: string,
   primaryKeyName: string,
   items: Array<Record<string, any>>
-): Promise<{ success: boolean; count: number; error?: string }> {
-  if (!items || items.length === 0) return { success: true, count: 0 }
+): Promise<{ success: boolean; count: number; data?: any[]; error?: string }> {
+  if (!items || items.length === 0) return { success: true, count: 0, data: [] }
 
   try {
     const isUuidCol = primaryKeyName.endsWith('_id') || primaryKeyName === 'id'
@@ -1658,21 +1777,22 @@ export async function saveBatchDocuments(
       return sanitizePayload(obj, collectionName)
     })
 
-    const cacheKey = `sjes_table_${collectionName}`
-    if (typeof window !== 'undefined' && window.localStorage) {
-      try {
-        localStorage.setItem(cacheKey, JSON.stringify(sanitizedItems))
-      } catch {
-        // ignore quota
-      }
-    }
-
-    const { data, error } = await resilientUpsert(collectionName, sanitizedItems)
+    const onConflict = collectionName === 'student_master' ? 'admission_no' : undefined
+    const { data, error } = await resilientUpsert(collectionName, sanitizedItems, onConflict ? { onConflict } : undefined)
     if (error) {
       console.error(`Batch save error for table ${collectionName}:`, error.message)
       return { success: false, count: 0, error: error.message }
     }
-    return { success: true, count: data?.length || sanitizedItems.length }
+
+    const cacheKey = `sjes_table_${collectionName}`
+    if (typeof window !== 'undefined' && window.localStorage && Array.isArray(data)) {
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify(data))
+      } catch {
+        // ignore quota
+      }
+    }
+    return { success: true, count: data?.length || sanitizedItems.length, data: data || sanitizedItems }
   } catch (err: any) {
     console.error(`Batch save error for table ${collectionName}:`, err)
     return { success: false, count: 0, error: err?.message || 'Failed to batch save' }
