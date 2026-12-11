@@ -42,6 +42,7 @@ import {
   loadSchoolCardSettings,
 } from './id-card-studio/schoolSettings'
 import {
+  A4SheetLayout,
   BulkProgressUpdate,
   generateBulkA4PdfBlob,
   generateBulkZipBlob,
@@ -170,6 +171,8 @@ export default function IDCardStudio({
   const [qr, setQr] = useState('')
   const [busy, setBusy] = useState(false)
   const [bulkProgress, setBulkProgress] = useState<BulkProgressUpdate | null>(null)
+  const [sheetLayout, setSheetLayout] = useState<A4SheetLayout>('dragon-2x5')
+  const [mirrorPrint, setMirrorPrint] = useState(false)
   const [activeEditorOpen, setActiveEditorOpen] = useState(false)
   const [uploadingTarget, setUploadingTarget] = useState<
     'student' | 'father' | 'mother' | null
@@ -829,9 +832,11 @@ export default function IDCardStudio({
       let blob: Blob
       if (cardType === 'escort' && (!person || person.id === selected?.id)) {
         if (!cardRef.current) throw new Error('Card preview unavailable')
-        blob = await generateEscortCardPdfBlob(cardRef.current)
+        blob = await generateEscortCardPdfBlob(cardRef.current, { mirror: mirrorPrint })
       } else {
-        blob = await generateSingleCardPdfBlob(buildCardOptionsForPerson(target))
+        blob = await generateSingleCardPdfBlob(buildCardOptionsForPerson(target), {
+          mirror: mirrorPrint,
+        })
       }
 
       const safeCode = (
@@ -846,13 +851,16 @@ export default function IDCardStudio({
         'Card'
       ).replace(/[^a-zA-Z0-9_-]+/g, '_')
 
+      const mirrorSuffix = mirrorPrint ? '-Mirror' : ''
       const fileName =
         cardType === 'escort'
-          ? `Escort-Card-${safeCode}-${safeName}.pdf`
-          : `${safeCode}-${safeName}-ID-Card.pdf`
+          ? `Escort-Card-${safeCode}-${safeName}${mirrorSuffix}.pdf`
+          : `${safeCode}-${safeName}-ID-Card${mirrorSuffix}.pdf`
 
       triggerBlobDownload(blob, fileName)
-      setToast(`Downloaded ID card PDF for ${target.fullName}`)
+      setToast(
+        `Downloaded ${mirrorPrint ? 'mirrored ' : ''}ID card PDF for ${target.fullName}`
+      )
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'PDF generation failed')
     } finally {
@@ -943,17 +951,24 @@ export default function IDCardStudio({
       const dateStamp = new Date().toISOString().slice(0, 10)
 
       if (format === 'a4-pdf') {
-        const blob = await generateBulkA4PdfBlob(cardConfigs, (progress) =>
-          setBulkProgress(progress)
+        const blob = await generateBulkA4PdfBlob(
+          cardConfigs,
+          (progress) => setBulkProgress(progress),
+          { layout: sheetLayout, mirror: mirrorPrint }
         )
-        const filename = `${cardType === 'employee' ? 'Staff' : 'Student'}_ID_Cards_A4_${scopeTag}_${dateStamp}.pdf`
+        const sheetTag = sheetLayout === 'dragon-2x5' ? 'DragonSheet_10up' : 'A4_9up'
+        const mirrorTag = mirrorPrint ? '_Mirror' : ''
+        const perPage = sheetLayout === 'dragon-2x5' ? 10 : 9
+        const filename = `${cardType === 'employee' ? 'Staff' : 'Student'}_ID_Cards_${sheetTag}${mirrorTag}_${scopeTag}_${dateStamp}.pdf`
         triggerBlobDownload(blob, filename)
         setToast(
-          `Downloaded A4 print sheet (${targets.length} cards, ${Math.ceil(targets.length / 9)} pages)`
+          `Downloaded ${sheetLayout === 'dragon-2x5' ? 'Dragon Sheet' : 'A4'} PDF (${targets.length} cards, ${Math.ceil(targets.length / perPage)} pages)`
         )
       } else {
-        const blob = await generateBulkZipBlob(cardConfigs, (progress) =>
-          setBulkProgress(progress)
+        const blob = await generateBulkZipBlob(
+          cardConfigs,
+          (progress) => setBulkProgress(progress),
+          { mirror: mirrorPrint }
         )
         const filename = `${cardType === 'employee' ? 'Staff' : 'Student'}_ID_Cards_ZIP_${scopeTag}_${dateStamp}.zip`
         triggerBlobDownload(blob, filename)
@@ -1804,18 +1819,88 @@ export default function IDCardStudio({
                   }}
                 >
                   <Layers size={15} color="#2563eb" />
-                  Bulk ID Card Export (Print-Ready A4 PDF &amp; ZIP)
+                  Dragon Sheet &amp; Bulk Print Export
                 </div>
                 <span
                   style={{
                     fontSize: '11px',
                     fontWeight: 700,
-                    color: '#64748b',
+                    color: '#1d4ed8',
                     fontVariantNumeric: 'tabular-nums',
                   }}
                 >
-                  9 cards / A4 page
+                  {sheetLayout === 'dragon-2x5'
+                    ? '10 cards / Dragon A4'
+                    : '9 cards / Portrait A4'}
                 </span>
+              </div>
+
+              {/* Dragon Sheet Layout + Inkjet Mirror Controls */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr auto',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '8px 9px',
+                  borderRadius: '8px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                }}
+              >
+                <select
+                  aria-label="Print sheet layout"
+                  value={sheetLayout}
+                  disabled={busy}
+                  onChange={(e) => setSheetLayout(e.target.value as A4SheetLayout)}
+                  style={{
+                    height: '32px',
+                    padding: '0 8px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    borderRadius: '7px',
+                    border: '1px solid #cbd5e1',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                  }}
+                >
+                  <option value="dragon-2x5">
+                    Dragon Sheet 2×5 (10/A4 · 85.6×54mm)
+                  </option>
+                  <option value="a4-3x3">
+                    A4 Portrait 3×3 (9/A4 · 54×85.6mm)
+                  </option>
+                </select>
+
+                <label
+                  style={{
+                    margin: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    color: mirrorPrint ? '#1d4ed8' : '#334155',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                  title="Flip cards horizontally for Inkjet coated Dragon PVC transfer sheets"
+                >
+                  <input
+                    type="checkbox"
+                    checked={mirrorPrint}
+                    disabled={busy}
+                    onChange={(e) => setMirrorPrint(e.target.checked)}
+                    style={{
+                      width: '15px',
+                      height: '15px',
+                      margin: 0,
+                      accentColor: '#2563eb',
+                      cursor: 'pointer',
+                    }}
+                  />
+                  Mirror (Inkjet)
+                </label>
               </div>
 
               {/* Bulk Progress Bar */}

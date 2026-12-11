@@ -11,6 +11,13 @@ import { Person, SchoolCardSettings } from './types'
 
 const resolvedDataUrlCache = new Map<string, string>()
 
+export type A4SheetLayout = 'dragon-2x5' | 'a4-3x3'
+
+export interface ExportPrintOptions {
+  mirror?: boolean
+  layout?: A4SheetLayout
+}
+
 /**
  * Safely converts a remote/local image URL to an inline Data URL so html2canvas
  * never suffers from CORS taint errors or broken thumbnails during batch PDF generation.
@@ -53,15 +60,15 @@ export async function resolveImageToDataUrl(rawUrl?: string | null): Promise<str
   const candidates: string[] = [formatted]
   if (formatted.startsWith('http')) {
     candidates.push(
-      `https://wsrv.nl/?url=${encodeURIComponent(formatted)}&w=600&output=jpg`
+      `https://wsrv.nl/?url=${encodeURIComponent(formatted)}&w=700&output=jpg`
     )
     const idMatch =
       formatted.match(/\/d\/([a-zA-Z0-9_-]+)/) ||
       formatted.match(/[?&]id=([a-zA-Z0-9_-]+)/)
     if (idMatch && idMatch[1]) {
-      const driveThumb = `https://drive.google.com/thumbnail?id=${idMatch[1]}&sz=w800`
+      const driveThumb = `https://drive.google.com/thumbnail?id=${idMatch[1]}&sz=w900`
       candidates.push(
-        `https://wsrv.nl/?url=${encodeURIComponent(driveThumb)}&w=600&output=jpg`
+        `https://wsrv.nl/?url=${encodeURIComponent(driveThumb)}&w=700&output=jpg`
       )
     }
   }
@@ -149,11 +156,11 @@ export async function generateVerificationQrDataUrl(params: {
 
   try {
     return await QRCode.toDataURL(verificationUrl, {
-      width: 220,
+      width: 360,
       margin: 1,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#09233f',
+        dark: '#041633',
         light: '#ffffff',
       },
     })
@@ -202,6 +209,49 @@ async function waitForImagesAndFonts(container: HTMLElement): Promise<void> {
   )
 }
 
+/**
+ * Applies optional horizontal mirror (for Inkjet Dragon PVC Sheets) and/or 90-degree
+ * counterclockwise rotation (for 2x5 Landscape-slot Dragon Sheets) directly in pixel space
+ * so jsPDF placement stays 100% crisp and deterministic.
+ */
+function transformCardCanvas(
+  source: HTMLCanvasElement,
+  transform?: { mirror?: boolean; rotateMinus90?: boolean }
+): HTMLCanvasElement {
+  const mirror = Boolean(transform?.mirror)
+  const rotateMinus90 = Boolean(transform?.rotateMinus90)
+  if (!mirror && !rotateMinus90) return source
+
+  const out = document.createElement('canvas')
+  out.width = rotateMinus90 ? source.height : source.width
+  out.height = rotateMinus90 ? source.width : source.height
+
+  const ctx = out.getContext('2d')
+  if (!ctx) return source
+
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.save()
+
+  if (rotateMinus90 && mirror) {
+    // Rotate -90 deg (portrait -> landscape top-left) AND mirror card horizontally along its short axis
+    ctx.translate(0, out.height)
+    ctx.rotate(-Math.PI / 2)
+    ctx.translate(source.width, 0)
+    ctx.scale(-1, 1)
+  } else if (rotateMinus90) {
+    ctx.translate(0, out.height)
+    ctx.rotate(-Math.PI / 2)
+  } else if (mirror) {
+    ctx.translate(out.width, 0)
+    ctx.scale(-1, 1)
+  }
+
+  ctx.drawImage(source, 0, 0)
+  ctx.restore()
+  return out
+}
+
 export interface RenderCardImageOptions {
   person: Person
   cardType: 'student' | 'employee'
@@ -224,13 +274,12 @@ export interface RenderCardImageOptions {
 }
 
 /**
- * Renders the exact structured ID card component cleanly off-screen at fixed CR80
- * proportions (324x514 for Student, 324x524 for Staff) with pre-resolved data-URL images
- * and returns a crisp high-DPI PNG data URL matching the on-screen preview 1:1.
+ * Captures the exact structured ID card component off-screen at ultra-high print resolution
+ * (scale = 5 => ~760 DPI on physical 54mm x 85.6mm CR80 PVC cards) with optional mirror/rotation.
  */
-export async function renderStructuredCardToPng(
+async function renderStructuredCardToCanvas(
   opts: RenderCardImageOptions
-): Promise<string> {
+): Promise<HTMLCanvasElement> {
   const {
     person,
     cardType,
@@ -328,10 +377,10 @@ export async function renderStructuredCardToPng(
     await waitForImagesAndFonts(container)
 
     const targetEl = (container.firstElementChild as HTMLElement) || container
-    const canvas = await html2canvas(targetEl, {
+    return await html2canvas(targetEl, {
       width: cardW,
       height: cardH,
-      scale: 3.5,
+      scale: 5,
       useCORS: true,
       allowTaint: false,
       backgroundColor: '#ffffff',
@@ -339,8 +388,6 @@ export async function renderStructuredCardToPng(
       scrollX: 0,
       scrollY: 0,
     })
-
-    return canvas.toDataURL('image/png')
   } finally {
     root.unmount()
     if (container.parentNode) {
@@ -349,14 +396,26 @@ export async function renderStructuredCardToPng(
   }
 }
 
+export async function renderStructuredCardToPng(
+  opts: RenderCardImageOptions,
+  transform?: { mirror?: boolean; rotateMinus90?: boolean }
+): Promise<string> {
+  const rawCanvas = await renderStructuredCardToCanvas(opts)
+  const finalCanvas = transformCardCanvas(rawCanvas, transform)
+  return finalCanvas.toDataURL('image/png')
+}
+
 /**
  * Generates an exact CR80 (54mm x 85.6mm) print-ready single ID card PDF blob
- * with zero white margins, zero cropping, and 1:1 preview parity.
+ * with zero white margins, zero cropping, high DPI, and optional Inkjet mirror flip.
  */
 export async function generateSingleCardPdfBlob(
-  opts: RenderCardImageOptions
+  opts: RenderCardImageOptions,
+  printOpts?: Pick<ExportPrintOptions, 'mirror'>
 ): Promise<Blob> {
-  const pngDataUrl = await renderStructuredCardToPng(opts)
+  const pngDataUrl = await renderStructuredCardToPng(opts, {
+    mirror: Boolean(printOpts?.mirror),
+  })
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -371,7 +430,8 @@ export async function generateSingleCardPdfBlob(
  * Captures the live EscortCardPreview DOM node safely into a CR80 (54mm x 85.6mm) PDF blob.
  */
 export async function generateEscortCardPdfBlob(
-  cardElement: HTMLElement
+  cardElement: HTMLElement,
+  printOpts?: Pick<ExportPrintOptions, 'mirror'>
 ): Promise<Blob> {
   await waitForImagesAndFonts(cardElement)
   const w = cardElement.offsetWidth || 324
@@ -379,7 +439,7 @@ export async function generateEscortCardPdfBlob(
   const canvas = await html2canvas(cardElement, {
     width: w,
     height: h,
-    scale: 3.5,
+    scale: 5,
     useCORS: true,
     allowTaint: true,
     backgroundColor: '#ffffff',
@@ -388,13 +448,16 @@ export async function generateEscortCardPdfBlob(
     scrollX: 0,
     scrollY: 0,
   })
+  const finalCanvas = transformCardCanvas(canvas, {
+    mirror: Boolean(printOpts?.mirror),
+  })
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
     format: [54, 85.6],
     compress: true,
   })
-  pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 54, 85.6, undefined, 'FAST')
+  pdf.addImage(finalCanvas.toDataURL('image/png'), 'PNG', 0, 0, 54, 85.6, undefined, 'FAST')
   return pdf.output('blob')
 }
 
@@ -405,17 +468,22 @@ export interface BulkProgressUpdate {
 }
 
 /**
- * Generates a print-ready A4 PDF sheet containing multiple CR80 ID cards arranged cleanly
- * in a 3 columns x 3 rows grid (9 cards per A4 page, 54mm x 85.6mm each, 8mm spacing,
- * exact page breaks, zero overlapping/cropped cards, and subtle light trim corner marks).
+ * Generates a print-ready A4 PDF sheet supporting:
+ * - 'dragon-2x5' (default): Standard 10-card A4 PVC Dragon Sheet (2 cols x 5 rows, 85.6mm x 54mm per card)
+ * - 'a4-3x3': Standard 9-card A4 Portrait Sheet (3 cols x 3 rows, 54mm x 85.6mm per card)
+ * Supports optional horizontal mirroring for Inkjet PVC Dragon Sheet transfer film.
  */
 export async function generateBulkA4PdfBlob(
   cards: RenderCardImageOptions[],
-  onProgress?: (progress: BulkProgressUpdate) => void
+  onProgress?: (progress: BulkProgressUpdate) => void,
+  printOpts?: ExportPrintOptions
 ): Promise<Blob> {
   if (cards.length === 0) {
     throw new Error('No records selected for bulk A4 PDF generation')
   }
+
+  const layout: A4SheetLayout = printOpts?.layout || 'dragon-2x5'
+  const mirror = Boolean(printOpts?.mirror)
 
   const pdf = new jsPDF({
     orientation: 'portrait',
@@ -424,15 +492,16 @@ export async function generateBulkA4PdfBlob(
     compress: true,
   })
 
-  const cardW = 54
-  const cardH = 85.6
-  const cols = 3
-  const rows = 3
+  const isDragon2x5 = layout === 'dragon-2x5'
+  const cardW = isDragon2x5 ? 85.6 : 54
+  const cardH = isDragon2x5 ? 54 : 85.6
+  const cols = isDragon2x5 ? 2 : 3
+  const rows = isDragon2x5 ? 5 : 3
   const perPage = cols * rows
   const gapX = 8
-  const gapY = 8
-  const marginX = (210 - (cols * cardW + (cols - 1) * gapX)) / 2 // 16mm
-  const marginY = (297 - (rows * cardH + (rows - 1) * gapY)) / 2 // 12.1mm
+  const gapY = isDragon2x5 ? 3.5 : 8
+  const marginX = (210 - (cols * cardW + (cols - 1) * gapX)) / 2 // 15.4mm (2x5) or 16mm (3x3)
+  const marginY = (297 - (rows * cardH + (rows - 1) * gapY)) / 2 // 6.5mm (2x5) or 12.1mm (3x3)
 
   for (let i = 0; i < cards.length; i++) {
     const item = cards[i]
@@ -452,11 +521,14 @@ export async function generateBulkA4PdfBlob(
     const x = marginX + col * (cardW + gapX)
     const y = marginY + row * (cardH + gapY)
 
-    const pngDataUrl = await renderStructuredCardToPng(item)
+    const pngDataUrl = await renderStructuredCardToPng(item, {
+      mirror,
+      rotateMinus90: isDragon2x5,
+    })
     pdf.addImage(pngDataUrl, 'PNG', x, y, cardW, cardH, undefined, 'FAST')
 
-    // Subtle crisp corner trim tick marks (outside card boundaries) for scissor/cutter alignment
-    pdf.setDrawColor(196, 208, 224)
+    // Subtle crisp corner trim tick marks (outside card boundaries) for scissor/die-cutter alignment
+    pdf.setDrawColor(175, 190, 210)
     pdf.setLineWidth(0.2)
     const tick = 2.2
     // Top-left
@@ -491,7 +563,8 @@ function sanitizeFileSegment(raw: string): string {
  */
 export async function generateBulkZipBlob(
   cards: RenderCardImageOptions[],
-  onProgress?: (progress: BulkProgressUpdate) => void
+  onProgress?: (progress: BulkProgressUpdate) => void,
+  printOpts?: Pick<ExportPrintOptions, 'mirror'>
 ): Promise<Blob> {
   if (cards.length === 0) {
     throw new Error('No records selected for bulk ZIP generation')
@@ -512,7 +585,7 @@ export async function generateBulkZipBlob(
       currentName: fullName,
     })
 
-    const pdfBlob = await generateSingleCardPdfBlob(item)
+    const pdfBlob = await generateSingleCardPdfBlob(item, printOpts)
 
     const parts = [
       sanitizeFileSegment(code),

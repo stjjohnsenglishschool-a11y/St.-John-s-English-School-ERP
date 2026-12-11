@@ -279,6 +279,9 @@ main>footer{padding:22px 3px;color:#909cad;display:flex;justify-content:space-be
     height: 514px !important;
     min-width: 324px !important;
     min-height: 514px !important;
+    zoom: 0.6299;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .offer-pdf-doc {

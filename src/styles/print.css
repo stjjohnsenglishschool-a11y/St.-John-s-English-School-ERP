@@ -82,8 +82,7 @@
   #printable-fee-receipt,
   #printable-salary-slip,
   #printable-letter,
-  .printable-content,
-  .id-card {
+  .printable-content {
     display: block !important;
     visibility: visible !important;
     opacity: 1 !important;
@@ -181,14 +180,24 @@
 
   .id-card {
     box-shadow: none !important;
-    border: 1px solid #94a3b8 !important;
+    border: none !important;
     transform: none !important;
     margin: 0 auto !important;
+    padding: 0 !important;
     page-break-inside: avoid;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .id-card-student-template {
+    width: 324px !important;
+    height: 514px !important;
+    min-width: 324px !important;
+    min-height: 514px !important;
+    zoom: 0.6299;
   }
 
   img {
     max-width: 100% !important;
-    object-fit: contain !important;
   }
 }
