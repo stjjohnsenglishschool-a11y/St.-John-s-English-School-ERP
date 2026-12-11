@@ -284,6 +284,40 @@ main>footer{padding:22px 3px;color:#909cad;display:flex;justify-content:space-be
     print-color-adjust: exact !important;
   }
 
+  html:has(body.printing-id-card-only),
+  body.printing-id-card-only,
+  body.printing-id-card-only .app,
+  body.printing-id-card-only .app > main,
+  body.printing-id-card-only .module-view,
+  body.printing-id-card-only .studio,
+  body.printing-id-card-only .preview-stage {
+    width: 54mm !important;
+    height: 85.6mm !important;
+    min-width: 54mm !important;
+    min-height: 85.6mm !important;
+    max-width: 54mm !important;
+    max-height: 85.6mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: hidden !important;
+    background: #ffffff !important;
+  }
+
+  body.printing-id-card-only .id-card {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  body.printing-id-card-only .id-card-student-template {
+    border: none !important;
+    border-radius: 0 !important;
+    zoom: 0.6299;
+  }
+
   .offer-pdf-doc {
     background: #ffffff !important;
     gap: 0 !important;

@@ -11,7 +11,7 @@ import { Person, SchoolCardSettings } from './types'
 
 const resolvedDataUrlCache = new Map<string, string>()
 
-export type A4SheetLayout = 'dragon-2x5' | 'a4-3x3'
+export type A4SheetLayout = 'id-card-only' | 'dragon-2x5' | 'a4-3x3'
 
 export interface ExportPrintOptions {
   mirror?: boolean
@@ -348,6 +348,7 @@ async function renderStructuredCardToCanvas(
           schoolSettings,
           resolvedLogoOverride: resolvedLogo,
           resolvedPhotoOverride: resolvedPhoto,
+          squareBleed: true,
         })
       )
     } else {
@@ -468,10 +469,11 @@ export interface BulkProgressUpdate {
 }
 
 /**
- * Generates a print-ready A4 PDF sheet supporting:
- * - 'dragon-2x5' (default): Standard 10-card A4 PVC Dragon Sheet (2 cols x 5 rows, 85.6mm x 54mm per card)
+ * Generates a print-ready PDF supporting:
+ * - 'id-card-only' (default): Exact ID Card Size Only (54mm x 85.6mm per page, 1 card per page, 0 margin)
+ * - 'dragon-2x5': Standard 10-card A4 PVC Dragon Sheet (2 cols x 5 rows, 85.6mm x 54mm per card)
  * - 'a4-3x3': Standard 9-card A4 Portrait Sheet (3 cols x 3 rows, 54mm x 85.6mm per card)
- * Supports optional horizontal mirroring for Inkjet PVC Dragon Sheet transfer film.
+ * Supports optional horizontal mirroring for Inkjet PVC transfer film.
  */
 export async function generateBulkA4PdfBlob(
   cards: RenderCardImageOptions[],
@@ -479,11 +481,39 @@ export async function generateBulkA4PdfBlob(
   printOpts?: ExportPrintOptions
 ): Promise<Blob> {
   if (cards.length === 0) {
-    throw new Error('No records selected for bulk A4 PDF generation')
+    throw new Error('No records selected for bulk PDF generation')
   }
 
-  const layout: A4SheetLayout = printOpts?.layout || 'dragon-2x5'
+  const layout: A4SheetLayout = printOpts?.layout || 'id-card-only'
   const mirror = Boolean(printOpts?.mirror)
+
+  if (layout === 'id-card-only') {
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: [54, 85.6],
+      compress: true,
+    })
+
+    for (let i = 0; i < cards.length; i++) {
+      const item = cards[i]
+      onProgress?.({
+        current: i + 1,
+        total: cards.length,
+        currentName: item.studentName || item.person.fullName || `Student ${i + 1}`,
+      })
+
+      if (i > 0) {
+        pdf.addPage([54, 85.6], 'portrait')
+      }
+
+      const pngDataUrl = await renderStructuredCardToPng(item, { mirror })
+      pdf.addImage(pngDataUrl, 'PNG', 0, 0, 54, 85.6, undefined, 'FAST')
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+
+    return pdf.output('blob')
+  }
 
   const pdf = new jsPDF({
     orientation: 'portrait',

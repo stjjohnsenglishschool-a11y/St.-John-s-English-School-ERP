@@ -171,7 +171,7 @@ export default function IDCardStudio({
   const [qr, setQr] = useState('')
   const [busy, setBusy] = useState(false)
   const [bulkProgress, setBulkProgress] = useState<BulkProgressUpdate | null>(null)
-  const [sheetLayout, setSheetLayout] = useState<A4SheetLayout>('dragon-2x5')
+  const [sheetLayout, setSheetLayout] = useState<A4SheetLayout>('id-card-only')
   const [mirrorPrint, setMirrorPrint] = useState(false)
   const [activeEditorOpen, setActiveEditorOpen] = useState(false)
   const [uploadingTarget, setUploadingTarget] = useState<
@@ -956,13 +956,21 @@ export default function IDCardStudio({
           (progress) => setBulkProgress(progress),
           { layout: sheetLayout, mirror: mirrorPrint }
         )
-        const sheetTag = sheetLayout === 'dragon-2x5' ? 'DragonSheet_10up' : 'A4_9up'
+        const sheetTag =
+          sheetLayout === 'id-card-only'
+            ? 'CR80_Only'
+            : sheetLayout === 'dragon-2x5'
+              ? 'DragonSheet_10up'
+              : 'A4_9up'
         const mirrorTag = mirrorPrint ? '_Mirror' : ''
-        const perPage = sheetLayout === 'dragon-2x5' ? 10 : 9
+        const perPage =
+          sheetLayout === 'id-card-only' ? 1 : sheetLayout === 'dragon-2x5' ? 10 : 9
         const filename = `${cardType === 'employee' ? 'Staff' : 'Student'}_ID_Cards_${sheetTag}${mirrorTag}_${scopeTag}_${dateStamp}.pdf`
         triggerBlobDownload(blob, filename)
         setToast(
-          `Downloaded ${sheetLayout === 'dragon-2x5' ? 'Dragon Sheet' : 'A4'} PDF (${targets.length} cards, ${Math.ceil(targets.length / perPage)} pages)`
+          sheetLayout === 'id-card-only'
+            ? `Downloaded ID Card PDF (${targets.length} cards, exact 54×85.6mm size)`
+            : `Downloaded ${sheetLayout === 'dragon-2x5' ? 'Dragon Sheet' : 'A4'} PDF (${targets.length} cards, ${Math.ceil(targets.length / perPage)} pages)`
         )
       } else {
         const blob = await generateBulkZipBlob(
@@ -1819,7 +1827,7 @@ export default function IDCardStudio({
                   }}
                 >
                   <Layers size={15} color="#2563eb" />
-                  Dragon Sheet &amp; Bulk Print Export
+                  ID Card PDF &amp; Print Export
                 </div>
                 <span
                   style={{
@@ -1829,13 +1837,15 @@ export default function IDCardStudio({
                     fontVariantNumeric: 'tabular-nums',
                   }}
                 >
-                  {sheetLayout === 'dragon-2x5'
-                    ? '10 cards / Dragon A4'
-                    : '9 cards / Portrait A4'}
+                  {sheetLayout === 'id-card-only'
+                    ? '54×85.6mm Only'
+                    : sheetLayout === 'dragon-2x5'
+                      ? '10 cards / Dragon A4'
+                      : '9 cards / Portrait A4'}
                 </span>
               </div>
 
-              {/* Dragon Sheet Layout + Inkjet Mirror Controls */}
+              {/* ID Card Size / Sheet Layout + Inkjet Mirror Controls */}
               <div
                 style={{
                   display: 'grid',
@@ -1864,6 +1874,9 @@ export default function IDCardStudio({
                     color: '#0f172a',
                   }}
                 >
+                  <option value="id-card-only">
+                    Only ID Card Size (54×85.6mm / page)
+                  </option>
                   <option value="dragon-2x5">
                     Dragon Sheet 2×5 (10/A4 · 85.6×54mm)
                   </option>
@@ -2000,7 +2013,11 @@ export default function IDCardStudio({
                   }}
                 >
                   <FileSpreadsheet size={13} />
-                  A4 PDF
+                  {sheetLayout === 'id-card-only'
+                    ? 'ID Card PDF'
+                    : sheetLayout === 'dragon-2x5'
+                      ? 'Dragon PDF'
+                      : 'A4 PDF'}
                 </button>
                 <button
                   type="button"
@@ -2069,7 +2086,11 @@ export default function IDCardStudio({
                   }}
                 >
                   <FileSpreadsheet size={13} />
-                  A4 PDF
+                  {sheetLayout === 'id-card-only'
+                    ? 'ID Card PDF'
+                    : sheetLayout === 'dragon-2x5'
+                      ? 'Dragon PDF'
+                      : 'A4 PDF'}
                 </button>
                 <button
                   type="button"
@@ -2134,7 +2155,11 @@ export default function IDCardStudio({
                   }}
                 >
                   <FileSpreadsheet size={13} />
-                  A4 PDF
+                  {sheetLayout === 'id-card-only'
+                    ? 'ID Card PDF'
+                    : sheetLayout === 'dragon-2x5'
+                      ? 'Dragon PDF'
+                      : 'A4 PDF'}
                 </button>
                 <button
                   type="button"
@@ -2397,7 +2422,23 @@ export default function IDCardStudio({
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => {
+                const existing = document.getElementById('id-card-only-print-style')
+                if (existing) existing.remove()
+                const style = document.createElement('style')
+                style.id = 'id-card-only-print-style'
+                style.textContent = '@page { size: 54mm 85.6mm; margin: 0 !important; }'
+                document.head.appendChild(style)
+                document.body.classList.add('printing-id-card-only')
+                const cleanup = () => {
+                  document.body.classList.remove('printing-id-card-only')
+                  document.getElementById('id-card-only-print-style')?.remove()
+                  window.removeEventListener('afterprint', cleanup)
+                }
+                window.addEventListener('afterprint', cleanup)
+                window.print()
+                setTimeout(cleanup, 3000)
+              }}
               disabled={!selected || busy}
             >
               <Printer size={14} />
