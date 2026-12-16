@@ -284,6 +284,8 @@ function App() {
     openWhatsApp?: boolean;
   } | null>(null);
   const [toast, setToast] = useState("");
+  const [deleteConfirmRow, setDeleteConfirmRow] = useState<Row | null>(null);
+  const [deletingRow, setDeletingRow] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [incomeHeadUploadOpen, setIncomeHeadUploadOpen] = useState(false);
@@ -984,10 +986,20 @@ function App() {
     }
   };
 
-  const remove = async (row: Row) => {
-    if (!mod || !confirm("Delete this record?")) return;
+  const remove = (row: Row) => {
+    if (!mod) return;
+    setDeleteConfirmRow(row);
+  };
+
+  const confirmRemoveRow = async () => {
+    const row = deleteConfirmRow;
+    if (!mod || !row) return;
     const rowId = row[mod.primaryKey] || row._docId || row.id || row.vendor_code || row.code;
-    if (!rowId) return setToast("Record identifier is missing");
+    if (!rowId) {
+      setDeleteConfirmRow(null);
+      return setToast("Record identifier is missing");
+    }
+    setDeletingRow(true);
     try {
       const delRes = await deleteDocument(mod.table, String(rowId), row, mod.primaryKey);
       if (!delRes.success) {
@@ -1025,10 +1037,13 @@ function App() {
         action: `Deleted record from ${mod.table} (ID: ${rowId})`,
         module: mod.table,
       });
-      setToast("Record deleted");
+      setDeleteConfirmRow(null);
+      setToast("Record deleted from database");
       await refresh();
     } catch (e) {
       setToast(e instanceof Error ? e.message : "Delete failed");
+    } finally {
+      setDeletingRow(false);
     }
   };
 
@@ -1692,6 +1707,41 @@ function App() {
           data={urlVerificationData}
           onClose={() => setUrlVerificationData(null)}
         />
+      )}
+
+      {deleteConfirmRow && mod && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => !deletingRow && setDeleteConfirmRow(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-slate-900">Delete Record</h3>
+            <p className="mt-2 text-xs text-slate-600">
+              Permanently delete this record from <b>{label(mod.table)}</b> in Supabase? This action cannot be undone.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingRow}
+                onClick={() => setDeleteConfirmRow(null)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingRow}
+                onClick={() => void confirmRemoveRow()}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingRow ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {toast && (

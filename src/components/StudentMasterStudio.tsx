@@ -174,6 +174,8 @@ export default function StudentMasterStudio({
     open: false,
     student: null,
   })
+  const [deleteConfirmStudent, setDeleteConfirmStudent] = useState<Student | null>(null)
+  const [deletingStudent, setDeletingStudent] = useState(false)
 
   useEffect(() => {
     fetchCollectionData('fees_collection').then((rows) => {
@@ -1138,11 +1140,21 @@ export default function StudentMasterStudio({
   }
 
   // Delete Student
-  const handleDelete = async (student: Student) => {
+  const handleDelete = (student: Student) => {
     const sId = (student as any)._docId || student.student_id || student.admission_no
     if (!sId) return
-    if (!confirm(`Are you sure you want to remove ${student.full_name}?`)) return
+    setDeleteConfirmStudent(student)
+  }
 
+  const confirmDeleteStudent = async () => {
+    const student = deleteConfirmStudent
+    if (!student) return
+    const sId = (student as any)._docId || student.student_id || student.admission_no
+    if (!sId) {
+      setDeleteConfirmStudent(null)
+      return
+    }
+    setDeletingStudent(true)
     try {
       const delRes = await deleteDocument('student_master', sId, student, student.student_id ? 'student_id' : 'admission_no')
       if (!delRes.success) {
@@ -1165,6 +1177,7 @@ export default function StudentMasterStudio({
         localStorage.setItem('sjes_table_student_master', JSON.stringify(remaining))
         localStorage.setItem('sjes_table_students', JSON.stringify(remaining))
       } catch {}
+      setDeleteConfirmStudent(null)
       setToast('Student record deleted from database.')
 
       // Sync remaining to Google Sheet
@@ -1175,6 +1188,8 @@ export default function StudentMasterStudio({
       })
     } catch (err: any) {
       setToast(err?.message || 'Delete failed')
+    } finally {
+      setDeletingStudent(false)
     }
   }
 
@@ -3438,6 +3453,41 @@ export default function StudentMasterStudio({
         }}
         setToast={setToast}
       />
+
+      {deleteConfirmStudent && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => !deletingStudent && setDeleteConfirmStudent(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-slate-900">Delete Student Record</h3>
+            <p className="mt-2 text-xs text-slate-600">
+              Are you sure you want to permanently remove <b>{deleteConfirmStudent.full_name}</b> ({deleteConfirmStudent.admission_no}) from Supabase?
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingStudent}
+                onClick={() => setDeleteConfirmStudent(null)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingStudent}
+                onClick={() => void confirmDeleteStudent()}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingStudent ? 'Deleting...' : 'Delete Student'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -105,7 +105,9 @@ export default function BooksVendorStudio({
         // If schema is now ready and locally saved / recovered records exist that are not yet in Supabase, push them automatically
         if (bvData.schemaReady && bvData.pendingSyncCount > 0) {
           const pushRes = await pushLocalBooksVendorToSupabase(bvData);
-          if (pushRes.syncedCount > 0 && pushRes.errors.length === 0) {
+          if (pushRes.errors.length > 0) {
+            setToast(`Partial sync to Supabase: ${pushRes.errors[0]}`);
+          } else if (pushRes.syncedCount > 0) {
             bvData = await loadAllBooksVendorData();
             setToast(`Synced ${pushRes.syncedCount} local record(s) to Supabase.`);
           }
@@ -405,7 +407,7 @@ export default function BooksVendorStudio({
                   Supabase Books Vendor Standalone SQL
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Copy and run in Supabase Dashboard → SQL Editor, then click Sync above.
+                  Clear any old script in Supabase SQL Editor, paste this full script (~440 lines starting with CREATE TABLE IF NOT EXISTS public.book_vendors), run it, then click Sync above.
                 </p>
               </div>
               <div className="flex items-center gap-2">

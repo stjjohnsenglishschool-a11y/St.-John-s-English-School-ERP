@@ -57,8 +57,10 @@ ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS upi_id VARCHAR(100);
 ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'Active';
 ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
 
-CREATE UNIQUE INDEX IF NOT EXISTS book_vendors_name_ci_idx
-  ON public.book_vendors (LOWER(TRIM(vendor_name)));
+DO $$ BEGIN
+  CREATE UNIQUE INDEX IF NOT EXISTS book_vendors_name_ci_idx
+    ON public.book_vendors (LOWER(TRIM(vendor_name)));
+EXCEPTION WHEN unique_violation THEN NULL; END $$;
 
 DO $$ BEGIN
   IF to_regclass('public.vendor_master') IS NOT NULL THEN
@@ -90,7 +92,8 @@ DO $$ BEGIN
         FROM public.book_vendors bv
         WHERE LOWER(TRIM(bv.vendor_name)) = LOWER(TRIM(vm.vendor_name))
            OR bv.vendor_id = vm.vendor_id::text
-      );
+      )
+    ON CONFLICT DO NOTHING;
   END IF;
 END $$;
 

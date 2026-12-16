@@ -1173,50 +1173,84 @@ export async function pushLocalBooksVendorToSupabase(
   const errors: string[] = [];
   let syncedCount = 0;
 
-  if (state.vendors.length > 0) {
-    const { error } = await supabase.from('book_vendors').upsert(state.vendors as any[]);
-    if (error) errors.push(`Vendors: ${error.message}`);
-    else {
-      syncedCount += state.vendors.length;
-      state.vendors.forEach((v) => markPendingId(v.vendor_id, false));
+  // Map local vendor_id -> canonical DB vendor_id (handles case-insensitive name matches cleanly)
+  const vendorIdRemap = new Map<string, string>();
+  const { data: existingVendors } = await supabase.from('book_vendors').select('vendor_id, vendor_name');
+  const existingByName = new Map<string, string>();
+  const existingById = new Set<string>();
+  if (Array.isArray(existingVendors)) {
+    for (const ev of existingVendors) {
+      if (ev?.vendor_id) existingById.add(String(ev.vendor_id));
+      if (ev?.vendor_name) existingByName.set(String(ev.vendor_name).trim().toLowerCase(), String(ev.vendor_id));
     }
   }
 
-  if (state.bills.length > 0) {
-    const { error } = await supabase.from('book_purchase_bills').upsert(state.bills as any[]);
-    if (error) errors.push(`Bills: ${error.message}`);
-    else {
-      syncedCount += state.bills.length;
-      state.bills.forEach((b) => markPendingId(b.bill_id, false));
+  for (const v of state.vendors) {
+    const normName = v.vendor_name.trim().toLowerCase();
+    const matchedDbId = !existingById.has(v.vendor_id) ? existingByName.get(normName) : undefined;
+    if (matchedDbId && matchedDbId !== v.vendor_id) {
+      vendorIdRemap.set(v.vendor_id, matchedDbId);
+      markPendingId(v.vendor_id, false);
+      continue;
+    }
+    const { error } = await supabase.from('book_vendors').upsert([v as any]);
+    if (error) {
+      errors.push(`Vendor ${v.vendor_name}: ${error.message}`);
+    } else {
+      syncedCount += 1;
+      markPendingId(v.vendor_id, false);
     }
   }
 
-  if (state.payments.length > 0) {
-    const { error } = await supabase.from('book_bill_payments').upsert(state.payments as any[]);
-    if (error) errors.push(`Payments: ${error.message}`);
-    else {
-      syncedCount += state.payments.length;
-      state.payments.forEach((p) => markPendingId(p.payment_id, false));
+  for (const b of state.bills) {
+    const resolvedBill = vendorIdRemap.has(b.vendor_id)
+      ? { ...b, vendor_id: vendorIdRemap.get(b.vendor_id)! }
+      : b;
+    const { error } = await supabase.from('book_purchase_bills').upsert([resolvedBill as any]);
+    if (error) {
+      errors.push(`Bill ${b.vendor_bill_no}: ${error.message}`);
+    } else {
+      syncedCount += 1;
+      markPendingId(b.bill_id, false);
     }
   }
 
-  if (state.returns.length > 0) {
-    const { error } = await supabase.from('book_bill_returns').upsert(state.returns as any[]);
-    if (error) errors.push(`Returns: ${error.message}`);
-    else {
-      syncedCount += state.returns.length;
-      state.returns.forEach((r) => markPendingId(r.return_id, false));
+  for (const p of state.payments) {
+    const resolvedPay = vendorIdRemap.has(p.vendor_id)
+      ? { ...p, vendor_id: vendorIdRemap.get(p.vendor_id)! }
+      : p;
+    const { error } = await supabase.from('book_bill_payments').upsert([resolvedPay as any]);
+    if (error) {
+      errors.push(`Payment ${p.payment_id}: ${error.message}`);
+    } else {
+      syncedCount += 1;
+      markPendingId(p.payment_id, false);
     }
   }
 
-  if (state.creditAdjustments.length > 0) {
-    const { error } = await supabase
-      .from('book_vendor_credit_adjustments')
-      .upsert(state.creditAdjustments as any[]);
-    if (error) errors.push(`Credit Adjustments: ${error.message}`);
-    else {
-      syncedCount += state.creditAdjustments.length;
-      state.creditAdjustments.forEach((a) => markPendingId(a.adjustment_id, false));
+  for (const r of state.returns) {
+    const resolvedRet = vendorIdRemap.has(r.vendor_id)
+      ? { ...r, vendor_id: vendorIdRemap.get(r.vendor_id)! }
+      : r;
+    const { error } = await supabase.from('book_bill_returns').upsert([resolvedRet as any]);
+    if (error) {
+      errors.push(`Return ${r.return_id}: ${error.message}`);
+    } else {
+      syncedCount += 1;
+      markPendingId(r.return_id, false);
+    }
+  }
+
+  for (const a of state.creditAdjustments) {
+    const resolvedAdj = vendorIdRemap.has(a.vendor_id)
+      ? { ...a, vendor_id: vendorIdRemap.get(a.vendor_id)! }
+      : a;
+    const { error } = await supabase.from('book_vendor_credit_adjustments').upsert([resolvedAdj as any]);
+    if (error) {
+      errors.push(`Credit Adjustment ${a.adjustment_id}: ${error.message}`);
+    } else {
+      syncedCount += 1;
+      markPendingId(a.adjustment_id, false);
     }
   }
 

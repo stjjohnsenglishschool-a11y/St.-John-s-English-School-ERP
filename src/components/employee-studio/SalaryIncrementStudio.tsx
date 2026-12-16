@@ -146,6 +146,8 @@ export default function SalaryIncrementStudio({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [printRecord, setPrintRecord] = useState<SalaryIncrementRecord | null>(null);
+  const [deleteConfirmRec, setDeleteConfirmRec] = useState<SalaryIncrementRecord | null>(null);
+  const [deletingRec, setDeletingRec] = useState(false);
 
   const [formState, setFormState] = useState<SalaryIncrementRecord>(() => ({
     emp_id: '',
@@ -476,22 +478,31 @@ export default function SalaryIncrementStudio({
     }
   };
 
-  const handleDelete = async (rec: SalaryIncrementRecord) => {
+  const handleDelete = (rec: SalaryIncrementRecord) => {
     if (!rec.increment_id) return;
-    if (!window.confirm(`Delete increment record for ${rec.employee_name}? Note: deleting history will not revert Employee Master basic salary.`)) {
-      return;
+    setDeleteConfirmRec(rec);
+  };
+
+  const confirmDeleteIncrement = async () => {
+    const rec = deleteConfirmRec;
+    if (!rec || !rec.increment_id) return;
+    setDeletingRec(true);
+    try {
+      const res = await deleteDocument('salary_increment', rec.increment_id, rec, 'increment_id');
+      if (!res.success) {
+        setToast(`❌ ${res.error || 'Delete failed'}`);
+        return;
+      }
+      await logActivity({
+        action: `Deleted salary increment record for ${rec.employee_name}`,
+        module: 'salary_increment',
+      });
+      setDeleteConfirmRec(null);
+      setToast('Increment record deleted');
+      await loadData();
+    } finally {
+      setDeletingRec(false);
     }
-    const res = await deleteDocument('salary_increment', rec.increment_id, rec, 'increment_id');
-    if (!res.success) {
-      setToast(`❌ ${res.error || 'Delete failed'}`);
-      return;
-    }
-    await logActivity({
-      action: `Deleted salary increment record for ${rec.employee_name}`,
-      module: 'salary_increment',
-    });
-    setToast('Increment record deleted');
-    await loadData();
   };
 
   const handleExportCsv = () => {
@@ -1322,6 +1333,40 @@ export default function SalaryIncrementStudio({
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleteConfirmRec && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => !deletingRec && setDeleteConfirmRec(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-slate-900">Delete Increment Record</h3>
+            <p className="mt-2 text-xs text-slate-600">
+              Delete increment record for <b>{deleteConfirmRec.employee_name}</b>? Note: deleting history will not revert Employee Master basic salary.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingRec}
+                onClick={() => setDeleteConfirmRec(null)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingRec}
+                onClick={() => void confirmDeleteIncrement()}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingRec ? 'Deleting...' : 'Delete Record'}
+              </button>
             </div>
           </div>
         </div>

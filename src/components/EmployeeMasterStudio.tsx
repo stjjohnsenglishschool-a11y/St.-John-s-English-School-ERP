@@ -163,6 +163,8 @@ export default function EmployeeMasterStudio({
   const [uploadingDoc, setUploadingDoc] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [showCsvModal, setShowCsvModal] = useState(false)
+  const [deleteConfirmEmp, setDeleteConfirmEmp] = useState<Employee | null>(null)
+  const [deletingEmp, setDeletingEmp] = useState(false)
 
   // Listen to Google OAuth state
   useEffect(() => {
@@ -739,11 +741,21 @@ export default function EmployeeMasterStudio({
   }
 
   // Delete with auto-sync
-  const handleDelete = async (emp: Employee) => {
+  const handleDelete = (emp: Employee) => {
     const eId = (emp as any)._docId || emp.emp_id || emp.emp_code
     if (!eId) return
-    if (!confirm(`Delete employee record for ${emp.first_name} ${emp.last_name}?`)) return
+    setDeleteConfirmEmp(emp)
+  }
 
+  const confirmDeleteEmp = async () => {
+    const emp = deleteConfirmEmp
+    if (!emp) return
+    const eId = (emp as any)._docId || emp.emp_id || emp.emp_code
+    if (!eId) {
+      setDeleteConfirmEmp(null)
+      return
+    }
+    setDeletingEmp(true)
     try {
       const delRes = await deleteDocument('employee_master', eId, emp, emp.emp_id ? 'emp_id' : 'emp_code')
       if (!delRes.success) {
@@ -753,10 +765,13 @@ export default function EmployeeMasterStudio({
         action: `Deleted employee: ${emp.first_name} ${emp.last_name} (${emp.emp_code})`,
         module: 'employee_master',
       })
+      setDeleteConfirmEmp(null)
       await loadEmployees()
-      setToast('Employee record deleted')
+      setToast('Employee record deleted from database')
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Delete failed')
+    } finally {
+      setDeletingEmp(false)
     }
   }
 
@@ -1480,6 +1495,41 @@ export default function EmployeeMasterStudio({
         isOpen={showAppsScriptModal}
         onClose={() => setShowAppsScriptModal(false)}
       />
+
+      {deleteConfirmEmp && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => !deletingEmp && setDeleteConfirmEmp(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-slate-900">Delete Employee Record</h3>
+            <p className="mt-2 text-xs text-slate-600">
+              Permanently remove <b>{deleteConfirmEmp.first_name} {deleteConfirmEmp.last_name}</b> ({deleteConfirmEmp.emp_code}) from Supabase?
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingEmp}
+                onClick={() => setDeleteConfirmEmp(null)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingEmp}
+                onClick={() => void confirmDeleteEmp()}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingEmp ? 'Deleting...' : 'Delete Employee'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

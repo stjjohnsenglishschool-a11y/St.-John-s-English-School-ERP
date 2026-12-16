@@ -966,6 +966,7 @@ export async function deleteSupabaseRecord(
       'increment_id',
       'notice_id',
       'assignment_id',
+      'log_id',
       'user_id',
       'admission_no',
       'student_id',
@@ -988,7 +989,7 @@ export async function deleteSupabaseRecord(
     const deleteFields = isValUuid
       ? allCandidateFields
       : [
-          ...allCandidateFields.filter((f) => f === matchField || !f.endsWith('_id') && f !== 'id'),
+          ...allCandidateFields.filter((f) => f === matchField || (!f.endsWith('_id') && f !== 'id')),
           ...allCandidateFields.filter((f) => f !== matchField && (f.endsWith('_id') || f === 'id')),
         ]
 
@@ -1036,7 +1037,7 @@ export async function deleteSupabaseRecord(
 
     if (!deletedAny && !tableMissing) {
       // Check across candidate fields if the row is still present in Supabase (e.g. RLS silently blocked DELETE)
-      const checkFields = [
+      const allCheckFields = [
         matchField !== '_docId' ? matchField : '',
         'emp_id',
         'emp_code',
@@ -1046,13 +1047,37 @@ export async function deleteSupabaseRecord(
         'vendor_code',
         'department_id',
         'department_code',
+        'class_id',
+        'subject_id',
         'head_id',
+        'head_code',
         'increment_id',
         'fee_id',
+        'fee_struct_id',
         'expense_id',
         'income_id',
+        'leave_app_id',
+        'balance_id',
+        'ledger_id',
+        'slip_id',
+        'letter_id',
+        'offer_id',
+        'card_id',
+        'attendance_id',
+        'doc_id',
+        'asset_id',
+        'item_id',
+        'notice_id',
+        'assignment_id',
+        'log_id',
+        'user_id',
         'id',
+        'code',
       ].filter((v, i, a) => v && a.indexOf(v) === i)
+
+      const checkFields = isValUuid
+        ? allCheckFields
+        : allCheckFields.filter((f) => f === matchField || (!f.endsWith('_id') && f !== 'id'))
 
       for (const cf of checkFields) {
         try {
@@ -1124,6 +1149,7 @@ export async function deleteSupabaseRecord(
                 item.attendance_id,
                 item.doc_id,
                 item.increment_id,
+                item.log_id,
                 item.code,
                 item[matchField],
               ].map((v) => String(v || '').trim())
@@ -1902,6 +1928,7 @@ export async function deleteDocument(
         'item_id',
         'assignment_id',
         'notice_id',
+        'log_id',
         'user_id',
         'id',
         'code',
@@ -1947,7 +1974,7 @@ export function subscribeToCollection<T = any>(
   onData: (data: T[]) => void
 ): () => void {
   fetchCollectionData<T>(collectionName).then((initialData) => {
-    if (initialData && initialData.length > 0) {
+    if (Array.isArray(initialData)) {
       onData(initialData)
     }
   })
@@ -1960,7 +1987,7 @@ export function subscribeToCollection<T = any>(
         { event: '*', schema: 'public', table: collectionName },
         async () => {
           const freshData = await fetchCollectionData<T>(collectionName)
-          if (freshData && freshData.length > 0) {
+          if (Array.isArray(freshData)) {
             onData(freshData)
           }
         }

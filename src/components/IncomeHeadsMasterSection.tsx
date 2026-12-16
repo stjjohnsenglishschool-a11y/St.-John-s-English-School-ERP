@@ -58,6 +58,8 @@ export default function IncomeHeadsMasterSection({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [editingHead, setEditingHead] = useState<IncomeHeadItem | null>(null);
+  const [deleteConfirmHead, setDeleteConfirmHead] = useState<IncomeHeadItem | null>(null);
+  const [deletingHead, setDeletingHead] = useState(false);
 
   // Form State for Add / Edit modal
   const [formData, setFormData] = useState<IncomeHeadItem>({
@@ -309,11 +311,14 @@ export default function IncomeHeadsMasterSection({
   };
 
   // Delete head
-  const handleDeleteHead = async (item: IncomeHeadItem) => {
-    if (!window.confirm(`Are you sure you want to delete "${item.head_name}"?`)) {
-      return;
-    }
+  const handleDeleteHead = (item: IncomeHeadItem) => {
+    setDeleteConfirmHead(item);
+  };
 
+  const confirmDeleteHead = async () => {
+    const item = deleteConfirmHead;
+    if (!item) return;
+    setDeletingHead(true);
     try {
       const targetId = item.head_id || item.head_code;
       if (targetId) {
@@ -332,9 +337,12 @@ export default function IncomeHeadsMasterSection({
         (h) => h.head_id !== item.head_id && h.head_code !== item.head_code
       );
       syncLocal(updated);
+      setDeleteConfirmHead(null);
       setToast(`Deleted "${item.head_name}".`);
     } catch (err: any) {
       setToast(err?.message || `Failed to delete "${item.head_name}".`);
+    } finally {
+      setDeletingHead(false);
     }
   };
 
@@ -1172,6 +1180,40 @@ export default function IncomeHeadsMasterSection({
           }}
           existingCount={heads.length}
         />
+      )}
+      {deleteConfirmHead && (
+        <div
+          className="fixed inset-0 z-[140] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => !deletingHead && setDeleteConfirmHead(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-slate-900">Delete Income Head</h3>
+            <p className="mt-2 text-xs text-slate-600">
+              Are you sure you want to delete <b>{deleteConfirmHead.head_name}</b> from Supabase?
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingHead}
+                onClick={() => setDeleteConfirmHead(null)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingHead}
+                onClick={() => void confirmDeleteHead()}
+                className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingHead ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
