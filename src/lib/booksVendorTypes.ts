@@ -6,450 +6,258 @@ export type BookVendorType =
   | 'Authorized Dealer'
   | 'Other Supplier';
 
-export interface BookPublisher {
-  publisher_id: string;
-  publisher_code: string;
-  publisher_name: string;
-  contact_person: string;
-  phone: string;
-  email: string;
-  gstin?: string;
-  address?: string;
-  is_active: boolean;
-  created_at?: string;
-}
+export type PaymentModeOption =
+  | 'Cash'
+  | 'UPI'
+  | 'NEFT'
+  | 'RTGS'
+  | 'IMPS'
+  | 'Cheque'
+  | 'Bank Transfer'
+  | 'Other';
 
-export interface BookMasterItem {
-  book_id: string;
-  book_code: string;
-  isbn: string;
-  title: string;
-  publisher_id: string;
-  publisher_name: string;
-  author: string;
-  edition: string;
-  class_name: string;
-  subject_name: string;
-  category:
-    | 'Textbook'
-    | 'Workbook'
-    | 'Notebook'
-    | 'Reference Book'
-    | 'Grammar Book'
-    | 'Drawing Book'
-    | 'Teacher Edition';
-  mrp: number;
-  default_purchase_rate: number;
-  hsn_code: string;
-  tax_rate: number;
-  current_stock: number;
-  damaged_stock: number;
-  rejected_stock: number;
-  returnable: boolean;
-  is_active: boolean;
-  created_at?: string;
-}
+export const PAYMENT_MODE_OPTIONS: PaymentModeOption[] = [
+  'Cash',
+  'UPI',
+  'NEFT',
+  'RTGS',
+  'IMPS',
+  'Cheque',
+  'Bank Transfer',
+  'Other',
+];
+
+export type BillPaymentStatus = 'Unpaid' | 'Partial' | 'Paid' | 'Credit';
 
 export interface BookVendor {
   vendor_id: string;
   vendor_code: string;
   vendor_name: string;
-  legal_name?: string;
   vendor_type: BookVendorType;
   contact_person: string;
   mobile: string;
   whatsapp?: string;
   email?: string;
+  address?: string;
   gstin?: string;
-  pan?: string;
+  default_discount_pct: number;
   bank_name?: string;
   account_number?: string;
   ifsc_code?: string;
   upi_id?: string;
-  default_discount_pct: number;
-  credit_period_days: number;
-  address?: string;
-  status: 'Active' | 'Inactive' | 'On Hold';
+  remarks?: string;
+  status: 'Active' | 'Inactive';
   is_active: boolean;
   created_at?: string;
-}
-
-export interface AgreementDiscountRule {
-  rule_id: string;
-  rule_type: 'Book' | 'Publisher' | 'Category' | 'Class' | 'Slab' | 'Default';
-  target_id?: string; // book_id, publisher_id, category, or class_name
-  target_label: string;
-  min_qty?: number;
-  min_value?: number;
-  discount_pct: number;
-  fixed_rate?: number;
-  priority: number;
-  stackable: boolean;
-}
-
-export interface AgreementPaymentTerm {
-  term_id: string;
-  installment_no: number;
-  installment_name: string;
-  calculation_type: 'Percentage' | 'Fixed';
-  percentage: number;
-  fixed_amount: number;
-  due_basis:
-    | 'Invoice Date'
-    | 'Delivery Date'
-    | 'Agreement Date'
-    | 'Fixed Date'
-    | 'Return Period End';
-  credit_days: number;
-  fixed_due_date?: string;
-}
-
-export type ReturnAdjustmentMethod =
-  | 'Adjust Next Unpaid Installment'
-  | 'Adjust Final Unpaid Installment'
-  | 'Adjust Proportionally Across Installments'
-  | 'Adjust Oldest Outstanding Bill'
-  | 'Carry Forward to Future Purchase'
-  | 'Direct Vendor Refund';
-
-export interface VendorAgreement {
-  agreement_id: string;
-  agreement_no: string;
-  version: number;
-  vendor_id: string;
-  vendor_name: string;
-  academic_year: string;
-  title: string;
-  effective_from: string;
-  effective_to: string;
-  default_discount_pct: number;
-  discount_rules: AgreementDiscountRule[];
-  payment_terms: AgreementPaymentTerm[];
-  return_allowed: boolean;
-  max_return_pct: number;
-  return_deadline: string;
-  return_deduction_pct: number;
-  return_adjustment_method: ReturnAdjustmentMethod;
-  status: 'Draft' | 'Active' | 'Superseded' | 'Expired';
-  remarks?: string;
-  created_at?: string;
-}
-
-export interface BookRequirementItem {
-  requirement_id: string;
-  academic_year: string;
-  class_name: string;
-  subject_name: string;
-  book_id: string;
-  book_title: string;
-  student_count: number;
-  qty_per_student: number;
-  teacher_copies: number;
-  buffer_qty: number;
-  total_requirement: number;
-  available_stock: number;
-  net_purchase_qty: number;
-  estimated_mrp: number;
-  estimated_cost: number;
-  status: 'Planned' | 'Approved' | 'Ordered';
-}
-
-export interface POItem {
-  po_item_id: string;
-  book_id: string;
-  isbn: string;
-  book_title: string;
-  publisher_name: string;
-  edition: string;
-  class_name: string;
-  ordered_qty: number;
-  free_qty: number;
-  received_qty: number;
-  damaged_qty: number;
-  mrp: number;
-  discount_pct: number;
-  purchase_rate: number;
-  tax_rate: number;
-  tax_amount: number;
-  line_net_amount: number;
-}
-
-export interface BookPurchaseOrder {
-  po_id: string;
-  po_no: string;
-  po_date: string;
-  academic_year: string;
-  vendor_id: string;
-  vendor_name: string;
-  agreement_id?: string;
-  agreement_no?: string;
-  expected_delivery_date: string;
-  items: POItem[];
-  gross_amount: number;
-  discount_amount: number;
-  tax_amount: number;
-  net_amount: number;
-  status: 'Draft' | 'Approved' | 'Issued' | 'Closed';
-  receipt_status: 'Pending' | 'Partial' | 'Received';
-  billing_status: 'Unbilled' | 'Partial' | 'Billed';
-  remarks?: string;
-  created_at?: string;
-}
-
-export interface GRNItem {
-  grn_item_id: string;
-  po_item_id: string;
-  book_id: string;
-  book_title: string;
-  ordered_qty: number;
-  supplied_qty: number;
-  accepted_qty: number;
-  damaged_qty: number;
-  wrong_edition_qty: number;
-  short_qty: number;
-  unit_rate: number;
-}
-
-export interface BookGoodsReceipt {
-  grn_id: string;
-  grn_no: string;
-  grn_date: string;
-  vendor_id: string;
-  vendor_name: string;
-  po_id: string;
-  po_no: string;
-  challan_no: string;
-  warehouse: 'Main Book Store' | 'Distribution Store' | 'Damaged Book Store' | 'Rejected Book Store';
-  items: GRNItem[];
-  total_ordered: number;
-  total_accepted: number;
-  total_damaged: number;
-  total_wrong_edition: number;
-  total_short: number;
-  inspected_by: string;
-  status: 'Posted' | 'Pending Inspection';
-  created_at?: string;
-}
-
-export interface BookStockMovement {
-  movement_id: string;
-  movement_date: string;
-  book_id: string;
-  book_title: string;
-  isbn: string;
-  edition: string;
-  warehouse: string;
-  movement_type:
-    | 'Opening Stock'
-    | 'Purchase Receipt'
-    | 'Purchase Return'
-    | 'Damaged Transfer'
-    | 'Distribution'
-    | 'Stock Adjustment';
-  reference_no: string;
-  qty_in: number;
-  qty_out: number;
-  unit_cost: number;
-  value_amount: number;
-  created_by: string;
-  remarks?: string;
-}
-
-export interface BillItem {
-  bill_item_id: string;
-  book_id: string;
-  isbn: string;
-  book_title: string;
-  publisher_name: string;
-  edition: string;
-  billed_qty: number;
-  returned_qty: number;
-  mrp: number;
-  discount_pct: number;
-  purchase_rate: number;
-  tax_rate: number;
-  tax_amount: number;
-  net_line_amount: number;
+  updated_at?: string;
 }
 
 export interface BookPurchaseBill {
   bill_id: string;
   internal_bill_no: string;
   vendor_bill_no: string;
-  bill_date: string;
-  due_date: string;
+  bill_date: string; // YYYY-MM-DD
   academic_year: string;
   vendor_id: string;
   vendor_name: string;
-  agreement_id?: string;
-  po_id?: string;
-  po_no?: string;
-  grn_id?: string;
-  grn_no?: string;
-  items: BillItem[];
   gross_amount: number;
+  discount_percentage: number;
   discount_amount: number;
-  tax_amount: number;
-  net_bill_amount: number; // Original posted bill amount — NEVER overwritten on return
-  paid_amount: number;
-  credit_adjusted_amount: number;
-  outstanding_amount: number;
-  verification_status: 'Matched' | 'Discrepancy' | 'Pending';
-  payment_status: 'Unpaid' | 'Partially Paid' | 'Paid' | 'On Hold';
-  status: 'Posted' | 'Draft';
+  net_bill_amount: number;
+  manual_net_override: boolean;
+  manual_net_amount?: number | null;
+  override_reason?: string;
+  override_by?: string;
+  override_at?: string;
+  bill_attachment_url?: string;
   remarks?: string;
+  record_status: 'Active' | 'Cancelled';
+  paid_amount?: number;
+  credit_adjusted_amount?: number;
+  outstanding_amount?: number;
+  payment_status?: string;
+  created_by?: string;
   created_at?: string;
+  updated_at?: string;
 }
 
-export interface PaymentInstallment {
-  installment_id: string;
-  schedule_no: string;
-  bill_id: string;
-  vendor_bill_no: string;
-  vendor_id: string;
-  vendor_name: string;
-  installment_no: number;
-  installment_name: string;
-  percentage: number;
-  original_amount: number;
-  credit_adjustment_amount: number;
-  revised_amount: number;
-  paid_amount: number;
-  outstanding_amount: number;
-  due_date: string;
-  status: 'Upcoming' | 'Due Today' | 'Partially Paid' | 'Paid' | 'Overdue';
-}
-
-export interface PaymentAllocation {
-  bill_id: string;
-  vendor_bill_no: string;
-  installment_id?: string;
-  installment_name?: string;
-  allocated_amount: number;
-}
-
-export interface VendorPayment {
+export interface BookBillPayment {
   payment_id: string;
-  voucher_no: string;
-  payment_date: string;
-  academic_year: string;
-  vendor_id: string;
-  vendor_name: string;
-  payment_type: 'Bill Payment' | 'Advance Payment';
-  payment_mode: 'NEFT' | 'RTGS' | 'UPI' | 'Cheque' | 'Cash' | 'Bank Transfer';
-  reference_no: string;
-  paid_amount: number;
-  unallocated_amount: number;
-  allocations: PaymentAllocation[];
-  status: 'Posted' | 'Reversed';
-  reversed_at?: string;
-  reverse_reason?: string;
-  remarks?: string;
-  created_at?: string;
-}
-
-export interface ReturnItem {
-  return_item_id: string;
-  book_id: string;
-  isbn: string;
-  book_title: string;
-  edition: string;
-  original_bill_id: string;
-  original_bill_no: string;
-  purchased_qty: number;
-  return_qty: number;
-  original_mrp: number;
-  original_discount_pct: number;
-  original_net_rate: number;
-  gross_return_value: number;
-  discount_amount: number;
-  net_return_value: number;
-  condition: 'Unsold' | 'Excess' | 'Damaged' | 'Wrong Edition' | 'Defective Printing';
-}
-
-export interface BookPurchaseReturn {
-  return_id: string;
-  return_no: string;
-  return_date: string;
-  academic_year: string;
-  vendor_id: string;
-  vendor_name: string;
-  return_category: 'Unsold Books' | 'Excess Books' | 'Damaged Books' | 'Wrong Edition' | 'Defective Printing';
-  challan_no: string;
-  items: ReturnItem[];
-  total_return_qty: number;
-  gross_return_amount: number;
-  discount_amount: number;
-  net_return_amount: number;
-  deduction_amount: number;
-  approved_credit_amount: number;
-  vendor_acceptance_status: 'Pending' | 'Accepted' | 'Disputed';
-  credit_adjustment_status: 'Pending' | 'Unadjusted' | 'Partially Adjusted' | 'Fully Adjusted' | 'Refunded';
-  adjusted_amount: number;
-  refunded_amount: number;
-  unadjusted_credit: number;
-  remarks?: string;
-  created_at?: string;
-}
-
-export interface BillAdjustmentItem {
   bill_id: string;
-  vendor_bill_no: string;
-  installment_id?: string;
-  original_bill_amount: number;
-  outstanding_before: number;
-  allocated_credit: number;
-  outstanding_after: number;
+  vendor_id: string;
+  academic_year: string;
+  installment_no: number;
+  payment_date: string; // YYYY-MM-DD
+  payment_amount: number;
+  payment_mode: PaymentModeOption;
+  bank_name?: string;
+  reference_no?: string; // Transaction / UTR / Cheque No
+  receipt_url?: string;
+  remarks?: string;
+  status: 'Completed' | 'Reversed';
+  is_imported?: boolean;
+  reversed_at?: string;
+  reversed_by?: string;
+  reverse_reason?: string;
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
-export interface BookBillAdjustment {
-  adjustment_id: string;
-  adjustment_no: string;
-  adjustment_date: string;
-  vendor_id: string;
-  vendor_name: string;
+export type ReturnApprovalStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface BookBillReturn {
   return_id: string;
-  return_no: string;
-  adjustment_method: ReturnAdjustmentMethod;
-  available_credit_before: number;
-  total_adjusted_amount: number;
-  remaining_credit_after: number;
-  allocations: BillAdjustmentItem[];
+  bill_id: string;
+  vendor_id: string;
+  academic_year: string;
+  return_date: string; // YYYY-MM-DD
+  return_quantity: number;
+  gross_return_amount?: number;
+  return_discount_percentage?: number;
+  return_credit_amount: number;
+  credit_note_number?: string;
+  return_reason?: string;
+  approval_status: ReturnApprovalStatus;
+  approved_by?: string;
+  approved_at?: string;
+  document_url?: string;
   remarks?: string;
+  is_imported?: boolean;
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface BookVendorCreditAdjustment {
+  adjustment_id: string;
+  vendor_id: string;
+  source_bill_id: string;
+  target_bill_id: string;
+  academic_year: string;
+  adjustment_date: string;
+  adjusted_amount: number;
+  remarks?: string;
+  status: 'Applied' | 'Reversed';
+  created_by?: string;
   created_at?: string;
 }
 
-export interface BookVendorRefund {
-  refund_id: string;
-  refund_no: string;
-  refund_date: string;
-  vendor_id: string;
-  vendor_name: string;
-  return_id: string;
-  return_no: string;
-  refund_amount: number;
-  refund_mode: 'Bank Transfer' | 'NEFT' | 'UPI' | 'Cheque' | 'Cash';
-  reference_no: string;
-  remarks?: string;
+export interface BookVendorAuditLog {
+  audit_id: string;
+  entity_type: 'vendor' | 'purchase_bill' | 'payment' | 'return' | 'credit_adjustment' | 'import';
+  entity_id: string;
+  action: string;
+  performed_by?: string;
+  performed_role?: string;
+  reason?: string;
+  old_values?: Record<string, unknown> | null;
+  new_values?: Record<string, unknown> | null;
+  created_at?: string;
 }
 
-export interface VendorLedgerEntry {
-  ledger_id: string;
-  entry_date: string;
+export interface ComputedBillSummary {
+  bill: BookPurchaseBill;
+  bill_id: string;
   vendor_id: string;
   vendor_name: string;
-  doc_type:
+  bill_date: string;
+  bill_number: string;
+  academic_year: string;
+  gross_amount: number;
+  discount_percentage: number;
+  discount_amount: number;
+  calculated_net_amount: number;
+  net_bill_amount: number;
+  manual_net_override: boolean;
+  override_reason?: string;
+  return_pcs: number;
+  return_amount: number;
+  pending_return_amount: number;
+  adjusted_bill_amount: number;
+  total_payment: number;
+  payment_count: number;
+  last_payment_date: string;
+  payment_mode: string; // single mode or 'Multiple' or '—'
+  bank_name: string;
+  credit_applied_in: number;
+  credit_transferred_out: number;
+  due_amount: number; // negative means Credit balance owed to school
+  status: BillPaymentStatus;
+  remarks: string;
+  payments: BookBillPayment[];
+  returns: BookBillReturn[];
+}
+
+export interface OverviewSummary {
+  activeVendors: number;
+  totalBills: number;
+  totalGrossPurchase: number;
+  totalDiscount: number;
+  netPurchase: number;
+  totalReturnQty: number;
+  totalReturnAmount: number;
+  totalPaymentAmount: number;
+  totalOutstandingAmount: number; // net balance across bills (or sum of due_amount)
+  positiveReceivableDue: number;
+  availableCreditBalance: number;
+  paidBillsCount: number;
+  partialBillsCount: number;
+  unpaidBillsCount: number;
+  creditBillsCount: number;
+}
+
+export interface VendorSummaryRow {
+  vendor: BookVendor;
+  totalBills: number;
+  paidBills: number;
+  partialBills: number;
+  unpaidBills: number;
+  creditBills: number;
+  grossPurchase: number;
+  totalDiscount: number;
+  netPurchase: number;
+  returnQty: number;
+  returnAmount: number;
+  totalPayments: number;
+  netOutstanding: number; // positive = payable to vendor, negative = credit with vendor
+  availableCredit: number;
+}
+
+export interface VendorLedgerRow {
+  entry_id: string;
+  vendor_id: string;
+  vendor_name: string;
+  academic_year: string;
+  entry_date: string;
+  entry_type:
     | 'Purchase Bill'
-    | 'Payment Voucher'
-    | 'Advance Payment'
-    | 'Return Credit Note'
-    | 'Bill Adjustment'
-    | 'Vendor Refund'
-    | 'Payment Reversal';
-  doc_no: string;
-  reference_no?: string;
-  debit_amount: number; // Reduces payable (Payments, Credits, Adjustments)
-  credit_amount: number; // Increases payable (Purchase Bills, Reversals)
-  running_balance: number;
+    | 'Payment'
+    | 'Payment Reversed'
+    | 'Book Return (Approved)'
+    | 'Book Return (Pending)'
+    | 'Credit Adjustment';
+  bill_id: string;
+  reference_no: string;
+  payment_mode: string;
+  bank_name: string;
+  debit_amount: number; // Reduces payable (Payments, Approved Returns)
+  credit_amount: number; // Increases payable (Purchase Bills)
+  running_balance: number; // Positive = Payable to vendor, Negative = Vendor Credit
   narration: string;
+  sort_ts: string;
+}
+
+export interface LegacyBillRecord {
+  bill_id: string;
+  vendor_id?: string;
+  vendor_bill_no?: string;
+  bill_date?: string;
+  academic_year?: string;
+  gross_amount?: number;
+  discount_amount?: number;
+  net_bill_amount?: number;
+  paid_amount?: number;
+  credit_adjusted_amount?: number;
+  outstanding_amount?: number;
 }

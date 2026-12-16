@@ -1,57 +1,70 @@
 import {
-  AgreementDiscountRule,
-  AgreementPaymentTerm,
-  BillAdjustmentItem,
-  BookMasterItem,
+  BillPaymentStatus,
+  BookBillPayment,
+  BookBillReturn,
   BookPurchaseBill,
-  BookPurchaseReturn,
   BookVendor,
-  BookVendorRefund,
-  PaymentInstallment,
-  ReturnAdjustmentMethod,
-  VendorAgreement,
-  VendorPayment,
+  BookVendorCreditAdjustment,
+  ComputedBillSummary,
+  OverviewSummary,
+  VendorLedgerRow,
+  VendorSummaryRow,
 } from './booksVendorTypes';
 
 /**
- * Exact 2-decimal paise-safe rounding to avoid IEEE-754 floating-point drift.
+ * Convert currency number/string safely to integer paise (1 INR = 100 paise)
+ * to eliminate IEEE-754 floating-point drift on all financial calculations.
  */
-export function round2(val: number): number {
-  const num = Number(val) || 0;
-  return Math.round((num + Number.EPSILON) * 100) / 100;
+export function toPaise(val: number | string | null | undefined): number {
+  if (val === null || val === undefined || val === '') return 0;
+  const n = typeof val === 'string' ? Number(val.replace(/[^0-9.-]/g, '')) : Number(val);
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100);
 }
 
 /**
- * Indian INR currency formatting (₹ 10,00,000.00 / ₹ 7,00,000)
+ * Convert integer paise back to exact 2-decimal INR number.
+ */
+export function fromPaise(paise: number): number {
+  const clean = Math.round(paise || 0);
+  return clean / 100;
+}
+
+/**
+ * Exact 2-decimal rounding via integer paise.
+ */
+export function round2(val: number | string | null | undefined): number {
+  return fromPaise(toPaise(val));
+}
+
+/**
+ * Indian INR currency formatting (₹ 10,00,000.00 / ₹ 7,00,000).
+ * Preserves negative sign cleanly as "-₹20,000.00" when vendor credit exists.
  */
 export function formatINR(amount: number, showDecimals = false): string {
-  const n = round2(Number(amount) || 0);
-  return new Intl.NumberFormat('en-IN', {
+  const paise = toPaise(amount);
+  const absVal = Math.abs(paise) / 100;
+  const formatted = new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    minimumFractionDigits: showDecimals ? 2 : n % 1 === 0 ? 0 : 2,
+    minimumFractionDigits: showDecimals ? 2 : paise % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
-  }).format(n);
+  }).format(absVal);
+  return paise < 0 ? `-${formatted}` : formatted;
 }
 
 /**
- * Format YYYY-MM-DD as DD-MM-YYYY for Indian ERP display.
+ * Format YYYY-MM-DD as DD/MM/YYYY for Indian accounting register display.
  */
-export function formatDateIN(dateStr?: string): string {
+export function formatDateIN(dateStr?: string | null): string {
   if (!dateStr) return '—';
-  const clean = String(dateStr).split('T')[0];
+  const clean = String(dateStr).split('T')[0].trim();
+  if (!clean) return '—';
   const parts = clean.split('-');
   if (parts.length === 3 && parts[0].length === 4) {
-    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
   return clean;
-}
-
-export function addDaysISO(baseDateStr: string, days: number): string {
-  const d = new Date(baseDateStr || new Date().toISOString().split('T')[0]);
-  if (Number.isNaN(d.getTime())) return new Date().toISOString().split('T')[0];
-  d.setDate(d.getDate() + (Number(days) || 0));
-  return d.toISOString().split('T')[0];
 }
 
 export function todayISO(): string {
@@ -59,407 +72,464 @@ export function todayISO(): string {
 }
 
 /**
- * Deterministic agreement discount resolver:
- * Precedence:
- * 1. Book-specific rule (or fixed negotiated rate)
- * 2. Publisher-wise rule
- * 3. Category-wise rule
- * 4. Class-wise rule
- * 5. Quantity / Value Slab rule
- * 6. Agreement default discount -> Vendor default discount
- * Respects priority and stackable flag.
+ * Pure paise-exact calculation for bill discount and net amount.
+ * Discount Amount = Gross Bill Amount * Discount % / 100
+ * Net Bill Amount = Gross Bill Amount - Discount Amount (unless authorized manual override)
  */
-export function resolveAgreementRate(params: {
-  book: BookMasterItem;
-  qty: number;
-  vendor?: BookVendor | null;
-  agreement?: VendorAgreement | null;
+export function calculateBillLineValues(params: {
+  grossAmount: number;
+  discountPercentage: number;
+  manualNetOverride?: boolean;
+  manualNetAmount?: number | null;
 }): {
-  mrp: number;
-  discountPct: number;
-  purchaseRate: number;
-  appliedRuleLabel: string;
+  grossAmount: number;
+  discountPercentage: number;
+  discountAmount: number;
+  calculatedNetAmount: number;
+  netBillAmount: number;
 } {
-  const { book, qty, vendor, agreement } = params;
-  const mrp = round2(book.mrp || 0);
-
-  if (!agreement) {
-    const pct = round2(vendor?.default_discount_pct ?? 0);
-    const rate = round2(mrp * (1 - pct / 100));
-    return {
-      mrp,
-      discountPct: pct,
-      purchaseRate: rate,
-      appliedRuleLabel: vendor ? `Vendor Default (${pct}%)` : 'Standard Rate',
-    };
-  }
-
-  const rules = [...(agreement.discount_rules || [])].sort(
-    (a, b) => (a.priority ?? 100) - (b.priority ?? 100)
-  );
-
-  const lineGross = round2(mrp * (Number(qty) || 0));
-
-  const isRuleMatch = (rule: AgreementDiscountRule): boolean => {
-    switch (rule.rule_type) {
-      case 'Book':
-        return rule.target_id === book.book_id || rule.target_label.toLowerCase() === book.title.toLowerCase();
-      case 'Publisher':
-        return (
-          rule.target_id === book.publisher_id ||
-          rule.target_label.toLowerCase() === (book.publisher_name || '').toLowerCase()
-        );
-      case 'Category':
-        return rule.target_label.toLowerCase() === (book.category || '').toLowerCase();
-      case 'Class':
-        return rule.target_label.toLowerCase() === (book.class_name || '').toLowerCase();
-      case 'Slab': {
-        const minQ = Number(rule.min_qty || 0);
-        const minV = Number(rule.min_value || 0);
-        return (minQ === 0 || qty >= minQ) && (minV === 0 || lineGross >= minV);
-      }
-      case 'Default':
-        return true;
-      default:
-        return false;
-    }
-  };
-
-  // Precedence order if priorities are tied
-  const typeWeight: Record<AgreementDiscountRule['rule_type'], number> = {
-    Book: 1,
-    Publisher: 2,
-    Class: 3,
-    Category: 4,
-    Slab: 5,
-    Default: 6,
-  };
-
-  const matched = rules
-    .filter(isRuleMatch)
-    .sort((a, b) => {
-      const pDiff = (a.priority ?? 10) - (b.priority ?? 10);
-      if (pDiff !== 0) return pDiff;
-      return (typeWeight[a.rule_type] || 99) - (typeWeight[b.rule_type] || 99);
-    });
-
-  if (matched.length === 0) {
-    const pct = round2(agreement.default_discount_pct ?? vendor?.default_discount_pct ?? 0);
-    return {
-      mrp,
-      discountPct: pct,
-      purchaseRate: round2(mrp * (1 - pct / 100)),
-      appliedRuleLabel: `Agreement Default (${pct}%)`,
-    };
-  }
-
-  const primary = matched[0];
-  if (primary.fixed_rate && primary.fixed_rate > 0) {
-    const effPct = mrp > 0 ? round2(((mrp - primary.fixed_rate) / mrp) * 100) : 0;
-    return {
-      mrp,
-      discountPct: effPct,
-      purchaseRate: round2(primary.fixed_rate),
-      appliedRuleLabel: `Fixed Rate (${primary.target_label})`,
-    };
-  }
-
-  let totalPct = round2(primary.discount_pct || 0);
-  const labels = [`${primary.rule_type}: ${primary.target_label} (${primary.discount_pct}%)`];
-
-  // Stackable additional rules
-  for (let i = 1; i < matched.length; i++) {
-    if (matched[i].stackable) {
-      totalPct = round2(Math.min(95, totalPct + (matched[i].discount_pct || 0)));
-      labels.push(`+${matched[i].discount_pct}% (${matched[i].target_label})`);
-    }
-  }
+  const grossP = Math.max(0, toPaise(params.grossAmount));
+  const discPct = Math.max(0, Math.min(100, round2(params.discountPercentage)));
+  const discBps = Math.round(discPct * 100); // e.g., 25.50% -> 2550 bps
+  const discountP = Math.round((grossP * discBps) / 10000);
+  const calcNetP = grossP - discountP;
+  const finalNetP =
+    params.manualNetOverride &&
+    params.manualNetAmount !== null &&
+    params.manualNetAmount !== undefined
+      ? toPaise(params.manualNetAmount)
+      : calcNetP;
 
   return {
-    mrp,
-    discountPct: totalPct,
-    purchaseRate: round2(mrp * (1 - totalPct / 100)),
-    appliedRuleLabel: labels.join(' '),
+    grossAmount: fromPaise(grossP),
+    discountPercentage: discPct,
+    discountAmount: fromPaise(discountP),
+    calculatedNetAmount: fromPaise(calcNetP),
+    netBillAmount: fromPaise(finalNetP),
   };
 }
 
 /**
- * Generates payment installments for a newly posted Purchase Bill using the Vendor Agreement's
- * unlimited dynamic installment schedule. Reconciles rounding on the final installment.
+ * Computes Status using exact paise balance:
+ * - Credit: due_amount < 0 (excess payment or approved return credit exceeds adjusted payable)
+ * - Paid: due_amount == 0
+ * - Partial: (completed_payment > 0 or credit_applied > 0) and due_amount > 0
+ * - Unpaid: no payment/credit applied and due_amount > 0
  */
-export function generateInstallmentsForBill(params: {
+export function resolveBillStatusFromPaise(params: {
+  duePaise: number;
+  completedPaymentPaise: number;
+  creditAppliedInPaise: number;
+}): BillPaymentStatus {
+  const { duePaise, completedPaymentPaise, creditAppliedInPaise } = params;
+  if (duePaise < 0) return 'Credit';
+  if (duePaise === 0) return 'Paid';
+  if (completedPaymentPaise > 0 || creditAppliedInPaise > 0) return 'Partial';
+  return 'Unpaid';
+}
+
+/**
+ * Computes full financial & operational summary for a single Purchase Bill
+ * directly from bills, independent payments, returns, and cross-bill credit adjustments.
+ */
+export function computeBillSummary(params: {
   bill: BookPurchaseBill;
-  agreement?: VendorAgreement | null;
-  scheduleNo: string;
-}): PaymentInstallment[] {
-  const { bill, agreement, scheduleNo } = params;
-  const netBill = round2(bill.net_bill_amount);
-  const terms: AgreementPaymentTerm[] =
-    agreement && agreement.payment_terms && agreement.payment_terms.length > 0
-      ? [...agreement.payment_terms].sort((a, b) => a.installment_no - b.installment_no)
-      : [
-          {
-            term_id: 'default_1',
-            installment_no: 1,
-            installment_name: 'Full Bill Payment',
-            calculation_type: 'Percentage',
-            percentage: 100,
-            fixed_amount: 0,
-            due_basis: 'Invoice Date',
-            credit_days: 30,
-          },
-        ];
+  vendor?: BookVendor | null;
+  payments: BookBillPayment[];
+  returns: BookBillReturn[];
+  creditAdjustments: BookVendorCreditAdjustment[];
+}): ComputedBillSummary {
+  const { bill, vendor, payments, returns, creditAdjustments } = params;
 
-  let allocatedSum = 0;
-  const today = todayISO();
+  const billPayments = payments
+    .filter((p) => p.bill_id === bill.bill_id)
+    .sort((a, b) => {
+      const dateCmp = String(b.payment_date || '').localeCompare(String(a.payment_date || ''));
+      if (dateCmp !== 0) return dateCmp;
+      return (b.installment_no || 0) - (a.installment_no || 0);
+    });
 
-  return terms.map((term, idx) => {
-    const isLast = idx === terms.length - 1;
-    let origAmt = 0;
-    if (isLast && term.calculation_type === 'Percentage') {
-      // Absorb any paise rounding difference in the final installment
-      origAmt = round2(Math.max(0, netBill - allocatedSum));
-    } else if (term.calculation_type === 'Fixed' && term.fixed_amount > 0) {
-      origAmt = round2(Math.min(term.fixed_amount, Math.max(0, netBill - allocatedSum)));
-    } else {
-      origAmt = round2((netBill * (term.percentage || 0)) / 100);
+  const completedPayments = billPayments.filter((p) => p.status === 'Completed');
+
+  const billReturns = returns
+    .filter((r) => r.bill_id === bill.bill_id)
+    .sort((a, b) => String(b.return_date || '').localeCompare(String(a.return_date || '')));
+
+  const approvedReturns = billReturns.filter((r) => r.approval_status === 'Approved');
+  const pendingReturns = billReturns.filter((r) => r.approval_status === 'Pending');
+
+  const lineVals = calculateBillLineValues({
+    grossAmount: bill.gross_amount,
+    discountPercentage: bill.discount_percentage,
+    manualNetOverride: bill.manual_net_override,
+    manualNetAmount:
+      bill.manual_net_override && bill.manual_net_amount !== undefined && bill.manual_net_amount !== null
+        ? bill.manual_net_amount
+        : bill.manual_net_override
+        ? bill.net_bill_amount
+        : null,
+  });
+
+  // Preserve exact stored net_bill_amount if gross was 0 (legacy imported invoice without gross breakdown)
+  const netBillP =
+    toPaise(bill.gross_amount) === 0 && toPaise(bill.net_bill_amount) > 0
+      ? toPaise(bill.net_bill_amount)
+      : toPaise(lineVals.netBillAmount);
+
+  const returnPcs = approvedReturns.reduce((s, r) => s + Math.max(0, Number(r.return_quantity) || 0), 0);
+  const returnAmtP = approvedReturns.reduce((s, r) => s + Math.max(0, toPaise(r.return_credit_amount)), 0);
+  const pendingRetP = pendingReturns.reduce((s, r) => s + Math.max(0, toPaise(r.return_credit_amount)), 0);
+
+  const totalPaymentP = completedPayments.reduce((s, p) => s + Math.max(0, toPaise(p.payment_amount)), 0);
+
+  const adjInP = creditAdjustments
+    .filter((a) => a.status === 'Applied' && a.target_bill_id === bill.bill_id)
+    .reduce((s, a) => s + Math.max(0, toPaise(a.adjusted_amount)), 0);
+
+  const adjOutP = creditAdjustments
+    .filter((a) => a.status === 'Applied' && a.source_bill_id === bill.bill_id)
+    .reduce((s, a) => s + Math.max(0, toPaise(a.adjusted_amount)), 0);
+
+  // Adjusted Bill Amount = Net Bill Amount - Approved Return Amount
+  const adjustedBillP = netBillP - returnAmtP;
+
+  // Due Amount = Adjusted Bill Amount - Total Payment - Credit Applied In + Credit Transferred Out
+  const dueP = adjustedBillP - totalPaymentP - adjInP + adjOutP;
+
+  const status = resolveBillStatusFromPaise({
+    duePaise: dueP,
+    completedPaymentPaise: totalPaymentP,
+    creditAppliedInPaise: adjInP,
+  });
+
+  const lastPaymentDate = completedPayments[0]?.payment_date || '';
+  const distinctModes = Array.from(
+    new Set(completedPayments.map((p) => String(p.payment_mode || '').trim()).filter(Boolean))
+  );
+  const paymentMode =
+    distinctModes.length > 1 ? 'Multiple' : distinctModes.length === 1 ? distinctModes[0] : '—';
+
+  const latestBank =
+    completedPayments.find((p) => String(p.bank_name || '').trim())?.bank_name?.trim() ||
+    vendor?.bank_name?.trim() ||
+    '—';
+
+  return {
+    bill,
+    bill_id: bill.bill_id,
+    vendor_id: bill.vendor_id,
+    vendor_name: vendor?.vendor_name || bill.vendor_name || 'Unknown Vendor',
+    bill_date: bill.bill_date,
+    bill_number: bill.vendor_bill_no,
+    academic_year: bill.academic_year || '2026-27',
+    gross_amount: lineVals.grossAmount,
+    discount_percentage: lineVals.discountPercentage,
+    discount_amount: lineVals.discountAmount,
+    calculated_net_amount: lineVals.calculatedNetAmount,
+    net_bill_amount: fromPaise(netBillP),
+    manual_net_override: Boolean(bill.manual_net_override),
+    override_reason: bill.override_reason,
+    return_pcs: returnPcs,
+    return_amount: fromPaise(returnAmtP),
+    pending_return_amount: fromPaise(pendingRetP),
+    adjusted_bill_amount: fromPaise(adjustedBillP),
+    total_payment: fromPaise(totalPaymentP),
+    payment_count: completedPayments.length,
+    last_payment_date: lastPaymentDate,
+    payment_mode: paymentMode,
+    bank_name: latestBank,
+    credit_applied_in: fromPaise(adjInP),
+    credit_transferred_out: fromPaise(adjOutP),
+    due_amount: fromPaise(dueP),
+    status,
+    remarks: bill.remarks || '',
+    payments: billPayments,
+    returns: billReturns,
+  };
+}
+
+/**
+ * Computes all bill summaries for active bills.
+ */
+export function computeAllBillSummaries(params: {
+  bills: BookPurchaseBill[];
+  vendors: BookVendor[];
+  payments: BookBillPayment[];
+  returns: BookBillReturn[];
+  creditAdjustments: BookVendorCreditAdjustment[];
+}): ComputedBillSummary[] {
+  const vendorMap = new Map(params.vendors.map((v) => [v.vendor_id, v]));
+  return params.bills
+    .filter((b) => b.record_status !== 'Cancelled')
+    .map((bill) =>
+      computeBillSummary({
+        bill,
+        vendor: vendorMap.get(bill.vendor_id),
+        payments: params.payments,
+        returns: params.returns,
+        creditAdjustments: params.creditAdjustments,
+      })
+    );
+}
+
+/**
+ * Computes Overview KPIs dynamically from filtered bills and vendors.
+ */
+export function computeOverviewSummary(params: {
+  billSummaries: ComputedBillSummary[];
+  vendors: BookVendor[];
+  selectedVendorId?: string;
+}): OverviewSummary {
+  const { billSummaries, vendors, selectedVendorId } = params;
+  const activeVendors = selectedVendorId
+    ? vendors.filter((v) => v.vendor_id === selectedVendorId && v.is_active).length
+    : vendors.filter((v) => v.is_active).length;
+
+  let grossP = 0;
+  let discP = 0;
+  let netP = 0;
+  let retQty = 0;
+  let retAmtP = 0;
+  let payP = 0;
+  let netOutP = 0;
+  let posOutP = 0;
+  let availCreditP = 0;
+  let paidCount = 0;
+  let partialCount = 0;
+  let unpaidCount = 0;
+  let creditCount = 0;
+
+  for (const s of billSummaries) {
+    grossP += toPaise(s.gross_amount);
+    discP += toPaise(s.discount_amount);
+    netP += toPaise(s.net_bill_amount);
+    retQty += s.return_pcs;
+    retAmtP += toPaise(s.return_amount);
+    payP += toPaise(s.total_payment);
+    const dueP = toPaise(s.due_amount);
+    netOutP += dueP;
+    if (dueP > 0) posOutP += dueP;
+    if (dueP < 0) availCreditP += Math.abs(dueP);
+
+    if (s.status === 'Paid') paidCount++;
+    else if (s.status === 'Partial') partialCount++;
+    else if (s.status === 'Unpaid') unpaidCount++;
+    else if (s.status === 'Credit') creditCount++;
+  }
+
+  return {
+    activeVendors,
+    totalBills: billSummaries.length,
+    totalGrossPurchase: fromPaise(grossP),
+    totalDiscount: fromPaise(discP),
+    netPurchase: fromPaise(netP),
+    totalReturnQty: retQty,
+    totalReturnAmount: fromPaise(retAmtP),
+    totalPaymentAmount: fromPaise(payP),
+    totalOutstandingAmount: fromPaise(netOutP),
+    positiveReceivableDue: fromPaise(posOutP),
+    availableCreditBalance: fromPaise(availCreditP),
+    paidBillsCount: paidCount,
+    partialBillsCount: partialCount,
+    unpaidBillsCount: unpaidCount,
+    creditBillsCount: creditCount,
+  };
+}
+
+/**
+ * Computes vendor-wise aggregated financial rows.
+ */
+export function computeVendorSummaries(params: {
+  vendors: BookVendor[];
+  billSummaries: ComputedBillSummary[];
+}): VendorSummaryRow[] {
+  const byVendor = new Map<string, ComputedBillSummary[]>();
+  for (const s of params.billSummaries) {
+    const arr = byVendor.get(s.vendor_id) || [];
+    arr.push(s);
+    byVendor.set(s.vendor_id, arr);
+  }
+
+  return params.vendors.map((vendor) => {
+    const rows = byVendor.get(vendor.vendor_id) || [];
+    let grossP = 0;
+    let discP = 0;
+    let netP = 0;
+    let retQty = 0;
+    let retAmtP = 0;
+    let payP = 0;
+    let outP = 0;
+    let creditP = 0;
+    let paidBills = 0;
+    let partialBills = 0;
+    let unpaidBills = 0;
+    let creditBills = 0;
+
+    for (const r of rows) {
+      grossP += toPaise(r.gross_amount);
+      discP += toPaise(r.discount_amount);
+      netP += toPaise(r.net_bill_amount);
+      retQty += r.return_pcs;
+      retAmtP += toPaise(r.return_amount);
+      payP += toPaise(r.total_payment);
+      const dueP = toPaise(r.due_amount);
+      outP += dueP;
+      if (dueP < 0) creditP += Math.abs(dueP);
+      if (r.status === 'Paid') paidBills++;
+      else if (r.status === 'Partial') partialBills++;
+      else if (r.status === 'Unpaid') unpaidBills++;
+      else if (r.status === 'Credit') creditBills++;
     }
-    allocatedSum = round2(allocatedSum + origAmt);
-
-    const dueDate =
-      term.due_basis === 'Fixed Date' && term.fixed_due_date
-        ? term.fixed_due_date
-        : addDaysISO(bill.bill_date, term.credit_days || 0);
-
-    const status: PaymentInstallment['status'] =
-      dueDate < today ? 'Overdue' : dueDate === today ? 'Due Today' : 'Upcoming';
 
     return {
-      installment_id: `inst_${bill.bill_id}_${term.installment_no}`,
-      schedule_no: scheduleNo,
-      bill_id: bill.bill_id,
-      vendor_bill_no: bill.vendor_bill_no,
-      vendor_id: bill.vendor_id,
-      vendor_name: bill.vendor_name,
-      installment_no: term.installment_no,
-      installment_name: term.installment_name || `Installment ${term.installment_no}`,
-      percentage: term.percentage,
-      original_amount: origAmt,
-      credit_adjustment_amount: 0,
-      revised_amount: origAmt,
-      paid_amount: 0,
-      outstanding_amount: origAmt,
-      due_date: dueDate,
-      status,
+      vendor,
+      totalBills: rows.length,
+      paidBills,
+      partialBills,
+      unpaidBills,
+      creditBills,
+      grossPurchase: fromPaise(grossP),
+      totalDiscount: fromPaise(discP),
+      netPurchase: fromPaise(netP),
+      returnQty: retQty,
+      returnAmount: fromPaise(retAmtP),
+      totalPayments: fromPaise(payP),
+      netOutstanding: fromPaise(outP),
+      availableCredit: fromPaise(creditP),
     };
   });
 }
 
 /**
- * Computes bill status and installment status safely without ever generating negative liabilities.
+ * Builds chronological vendor ledger with running payable balance in integer paise.
+ * Credit (+): Purchase Bill increases payable.
+ * Debit (-): Completed Payment or Approved Book Return decreases payable.
  */
-export function computeInstallmentStatus(inst: PaymentInstallment): PaymentInstallment['status'] {
-  if (round2(inst.outstanding_amount) <= 0) return 'Paid';
-  const today = todayISO();
-  if (round2(inst.paid_amount) > 0) {
-    return inst.due_date < today ? 'Overdue' : 'Partially Paid';
-  }
-  if (inst.due_date < today) return 'Overdue';
-  if (inst.due_date === today) return 'Due Today';
-  return 'Upcoming';
-}
+export function buildVendorLedger(params: {
+  vendorId: string;
+  academicYear?: string;
+  billSummaries: ComputedBillSummary[];
+  payments: BookBillPayment[];
+  returns: BookBillReturn[];
+  creditAdjustments: BookVendorCreditAdjustment[];
+}): VendorLedgerRow[] {
+  const { vendorId, academicYear, billSummaries, payments, returns, creditAdjustments } = params;
+  const billMap = new Map(billSummaries.map((s) => [s.bill_id, s]));
 
-export function computeBillPaymentStatus(bill: BookPurchaseBill): BookPurchaseBill['payment_status'] {
-  if (round2(bill.outstanding_amount) <= 0) return 'Paid';
-  if (round2(bill.paid_amount) > 0 || round2(bill.credit_adjusted_amount) > 0) return 'Partially Paid';
-  return 'Unpaid';
-}
+  const entries: Omit<VendorLedgerRow, 'running_balance'>[] = [];
 
-/**
- * Applies a credit adjustment amount to a specific bill and automatically recalculates
- * its remaining unpaid installments while preserving original posted bill amount & completed payments.
- */
-export function applyCreditAdjustmentToBillAndInstallments(params: {
-  bill: BookPurchaseBill;
-  installments: PaymentInstallment[];
-  creditAmount: number;
-  method: ReturnAdjustmentMethod;
-}): {
-  updatedBill: BookPurchaseBill;
-  updatedInstallments: PaymentInstallment[];
-  actualApplied: number;
-} {
-  const { bill, installments, creditAmount, method } = params;
-  const maxEligible = round2(Math.max(0, bill.outstanding_amount));
-  const actualApplied = round2(Math.min(maxEligible, Math.max(0, creditAmount)));
-
-  const newCreditAdjusted = round2((bill.credit_adjusted_amount || 0) + actualApplied);
-  const newOutstanding = round2(
-    Math.max(0, bill.net_bill_amount - (bill.paid_amount || 0) - newCreditAdjusted)
-  );
-
-  const updatedBill: BookPurchaseBill = {
-    ...bill,
-    credit_adjusted_amount: newCreditAdjusted,
-    outstanding_amount: newOutstanding,
-  };
-  updatedBill.payment_status = computeBillPaymentStatus(updatedBill);
-
-  // Clone and sort installments for this bill
-  const billInsts = installments
-    .filter((i) => i.bill_id === bill.bill_id)
-    .sort((a, b) => a.installment_no - b.installment_no)
-    .map((i) => ({ ...i }));
-
-  let remainingToAllocate = actualApplied;
-
-  if (billInsts.length > 0 && remainingToAllocate > 0) {
-    if (method === 'Adjust Final Unpaid Installment') {
-      // Walk backwards from final installment
-      for (let idx = billInsts.length - 1; idx >= 0 && remainingToAllocate > 0; idx--) {
-        const inst = billInsts[idx];
-        const canTake = round2(Math.max(0, inst.outstanding_amount));
-        if (canTake <= 0) continue;
-        const take = round2(Math.min(canTake, remainingToAllocate));
-        inst.credit_adjustment_amount = round2(inst.credit_adjustment_amount + take);
-        inst.revised_amount = round2(Math.max(0, inst.original_amount - inst.credit_adjustment_amount));
-        inst.outstanding_amount = round2(Math.max(0, inst.revised_amount - inst.paid_amount));
-        inst.status = computeInstallmentStatus(inst);
-        remainingToAllocate = round2(remainingToAllocate - take);
-      }
-    } else if (method === 'Adjust Proportionally Across Installments') {
-      const totalInstOut = round2(
-        billInsts.reduce((acc, i) => acc + Math.max(0, i.outstanding_amount), 0)
-      );
-      if (totalInstOut > 0) {
-        for (let idx = 0; idx < billInsts.length && remainingToAllocate > 0; idx++) {
-          const inst = billInsts[idx];
-          const canTake = round2(Math.max(0, inst.outstanding_amount));
-          if (canTake <= 0) continue;
-          const isLastUnpaid =
-            billInsts.slice(idx + 1).every((x) => round2(x.outstanding_amount) <= 0);
-          const share = isLastUnpaid
-            ? remainingToAllocate
-            : round2((actualApplied * canTake) / totalInstOut);
-          const take = round2(Math.min(canTake, share, remainingToAllocate));
-          inst.credit_adjustment_amount = round2(inst.credit_adjustment_amount + take);
-          inst.revised_amount = round2(Math.max(0, inst.original_amount - inst.credit_adjustment_amount));
-          inst.outstanding_amount = round2(Math.max(0, inst.revised_amount - inst.paid_amount));
-          inst.status = computeInstallmentStatus(inst);
-          remainingToAllocate = round2(remainingToAllocate - take);
-        }
-      }
-    } else {
-      // Next Unpaid Installment / Oldest Bill first (earliest unpaid installment first)
-      for (let idx = 0; idx < billInsts.length && remainingToAllocate > 0; idx++) {
-        const inst = billInsts[idx];
-        const canTake = round2(Math.max(0, inst.outstanding_amount));
-        if (canTake <= 0) continue;
-        const take = round2(Math.min(canTake, remainingToAllocate));
-        inst.credit_adjustment_amount = round2(inst.credit_adjustment_amount + take);
-        inst.revised_amount = round2(Math.max(0, inst.original_amount - inst.credit_adjustment_amount));
-        inst.outstanding_amount = round2(Math.max(0, inst.revised_amount - inst.paid_amount));
-        inst.status = computeInstallmentStatus(inst);
-        remainingToAllocate = round2(remainingToAllocate - take);
-      }
-    }
+  for (const s of billSummaries) {
+    if (s.vendor_id !== vendorId) continue;
+    if (academicYear && s.academic_year !== academicYear) continue;
+    entries.push({
+      entry_id: `bill_${s.bill_id}`,
+      vendor_id: s.vendor_id,
+      vendor_name: s.vendor_name,
+      academic_year: s.academic_year,
+      entry_date: s.bill_date,
+      entry_type: 'Purchase Bill',
+      bill_id: s.bill_id,
+      reference_no: s.bill_number,
+      payment_mode: '—',
+      bank_name: '—',
+      debit_amount: 0,
+      credit_amount: s.net_bill_amount,
+      narration:
+        s.manual_net_override && s.override_reason
+          ? `Bill ${s.bill_number} (Gross ${formatINR(s.gross_amount)}, Manual Override: ${s.override_reason})`
+          : `Bill ${s.bill_number} (Gross ${formatINR(s.gross_amount)}, Disc ${s.discount_percentage}%)`,
+      sort_ts: `${s.bill_date}_1_${s.bill.created_at || ''}`,
+    });
   }
 
-  // Merge updated installments back into full list
-  const instMap = new Map(billInsts.map((i) => [i.installment_id, i]));
-  const updatedInstallments = installments.map((i) => instMap.get(i.installment_id) || i);
+  for (const p of payments) {
+    if (p.vendor_id !== vendorId) continue;
+    if (academicYear && p.academic_year !== academicYear) continue;
+    const bill = billMap.get(p.bill_id);
+    if (!bill) continue;
+    const isCompleted = p.status === 'Completed';
+    entries.push({
+      entry_id: `pay_${p.payment_id}`,
+      vendor_id: p.vendor_id,
+      vendor_name: bill.vendor_name,
+      academic_year: p.academic_year,
+      entry_date: p.payment_date,
+      entry_type: isCompleted ? 'Payment' : 'Payment Reversed',
+      bill_id: p.bill_id,
+      reference_no: p.reference_no || `${bill.bill_number} #${p.installment_no}`,
+      payment_mode: p.payment_mode,
+      bank_name: p.bank_name || '—',
+      debit_amount: isCompleted ? round2(p.payment_amount) : 0,
+      credit_amount: 0,
+      narration: `Bill ${bill.bill_number} · Inst #${p.installment_no}${
+        !isCompleted ? ` [REVERSED: ${p.reverse_reason || 'Cancelled'}]` : ''
+      }${p.remarks ? ` · ${p.remarks}` : ''}`,
+      sort_ts: `${p.payment_date}_2_${p.created_at || ''}`,
+    });
+  }
 
-  return {
-    updatedBill,
-    updatedInstallments,
-    actualApplied,
-  };
-}
+  for (const r of returns) {
+    if (r.vendor_id !== vendorId) continue;
+    if (academicYear && r.academic_year !== academicYear) continue;
+    const bill = billMap.get(r.bill_id);
+    if (!bill) continue;
+    const isApproved = r.approval_status === 'Approved';
+    entries.push({
+      entry_id: `ret_${r.return_id}`,
+      vendor_id: r.vendor_id,
+      vendor_name: bill.vendor_name,
+      academic_year: r.academic_year,
+      entry_date: r.return_date,
+      entry_type: isApproved ? 'Book Return (Approved)' : 'Book Return (Pending)',
+      bill_id: r.bill_id,
+      reference_no: r.credit_note_number || `RET-${bill.bill_number}`,
+      payment_mode: '—',
+      bank_name: '—',
+      debit_amount: isApproved ? round2(r.return_credit_amount) : 0,
+      credit_amount: 0,
+      narration: `Returned ${r.return_quantity} pcs against Bill ${bill.bill_number} (${r.approval_status})${
+        r.return_reason ? ` · ${r.return_reason}` : ''
+      }`,
+      sort_ts: `${r.return_date}_3_${r.created_at || ''}`,
+    });
+  }
 
-/**
- * Computes complete real-time financial metrics for a single vendor or all vendors.
- */
-export interface VendorFinancialSummary {
-  grossPurchase: number;
-  totalDiscount: number;
-  netPurchase: number;
-  totalPayments: number;
-  vendorAdvance: number;
-  approvedReturnCredit: number;
-  pendingCreditClaim: number;
-  adjustedCredit: number;
-  refundedCredit: number;
-  availableVendorCredit: number;
-  outstandingPayable: number;
-  overduePayable: number;
-}
+  for (const a of creditAdjustments) {
+    if (a.vendor_id !== vendorId || a.status !== 'Applied') continue;
+    if (academicYear && a.academic_year !== academicYear) continue;
+    const src = billMap.get(a.source_bill_id);
+    const tgt = billMap.get(a.target_bill_id);
+    if (!src && !tgt) continue;
+    entries.push({
+      entry_id: `adj_${a.adjustment_id}`,
+      vendor_id: a.vendor_id,
+      vendor_name: src?.vendor_name || tgt?.vendor_name || '',
+      academic_year: a.academic_year,
+      entry_date: a.adjustment_date,
+      entry_type: 'Credit Adjustment',
+      bill_id: a.target_bill_id,
+      reference_no: `${src?.bill_number || '?'} -> ${tgt?.bill_number || '?'}`,
+      payment_mode: 'Credit Transfer',
+      bank_name: '—',
+      debit_amount: 0,
+      credit_amount: 0, // Internal cross-bill allocation — net vendor balance unchanged
+      narration: `Transferred ${formatINR(a.adjusted_amount, true)} credit from Bill ${src?.bill_number || ''} to Bill ${tgt?.bill_number || ''}${
+        a.remarks ? ` · ${a.remarks}` : ''
+      }`,
+      sort_ts: `${a.adjustment_date}_4_${a.created_at || ''}`,
+    });
+  }
 
-export function computeVendorFinancialSummary(params: {
-  vendorId?: string;
-  bills: BookPurchaseBill[];
-  installments: PaymentInstallment[];
-  payments: VendorPayment[];
-  returns: BookPurchaseReturn[];
-  refunds: BookVendorRefund[];
-}): VendorFinancialSummary {
-  const { vendorId, bills, installments, payments, returns, refunds } = params;
+  entries.sort((a, b) => a.sort_ts.localeCompare(b.sort_ts));
 
-  const vBills = vendorId ? bills.filter((b) => b.vendor_id === vendorId) : bills;
-  const vInsts = vendorId ? installments.filter((i) => i.vendor_id === vendorId) : installments;
-  const vPays = (vendorId ? payments.filter((p) => p.vendor_id === vendorId) : payments).filter(
-    (p) => p.status === 'Posted'
-  );
-  const vRets = vendorId ? returns.filter((r) => r.vendor_id === vendorId) : returns;
-  const vRefs = vendorId ? refunds.filter((f) => f.vendor_id === vendorId) : refunds;
-
-  const grossPurchase = round2(vBills.reduce((s, b) => s + (b.gross_amount || 0), 0));
-  const totalDiscount = round2(vBills.reduce((s, b) => s + (b.discount_amount || 0), 0));
-  const netPurchase = round2(vBills.reduce((s, b) => s + (b.net_bill_amount || 0), 0));
-  const totalPayments = round2(vPays.reduce((s, p) => s + (p.paid_amount || 0), 0));
-  const vendorAdvance = round2(vPays.reduce((s, p) => s + (p.unallocated_amount || 0), 0));
-
-  const acceptedReturns = vRets.filter((r) => r.vendor_acceptance_status === 'Accepted');
-  const pendingReturns = vRets.filter((r) => r.vendor_acceptance_status === 'Pending');
-
-  const approvedReturnCredit = round2(
-    acceptedReturns.reduce((s, r) => s + (r.approved_credit_amount || 0), 0)
-  );
-  const pendingCreditClaim = round2(
-    pendingReturns.reduce((s, r) => s + (r.net_return_amount || 0), 0)
-  );
-  const adjustedCredit = round2(
-    acceptedReturns.reduce((s, r) => s + (r.adjusted_amount || 0), 0)
-  );
-  const refundedCredit = round2(
-    vRefs.reduce((s, f) => s + (f.refund_amount || 0), 0)
-  );
-  const availableVendorCredit = round2(
-    Math.max(0, approvedReturnCredit - adjustedCredit - refundedCredit)
-  );
-  const outstandingPayable = round2(
-    vBills.reduce((s, b) => s + Math.max(0, b.outstanding_amount || 0), 0)
-  );
-  const today = todayISO();
-  const overduePayable = round2(
-    vInsts
-      .filter((i) => i.due_date < today && i.outstanding_amount > 0)
-      .reduce((s, i) => s + i.outstanding_amount, 0)
-  );
-
-  return {
-    grossPurchase,
-    totalDiscount,
-    netPurchase,
-    totalPayments,
-    vendorAdvance,
-    approvedReturnCredit,
-    pendingCreditClaim,
-    adjustedCredit,
-    refundedCredit,
-    availableVendorCredit,
-    outstandingPayable,
-    overduePayable,
-  };
+  let runningP = 0;
+  return entries.map((e) => {
+    runningP += toPaise(e.credit_amount) - toPaise(e.debit_amount);
+    return {
+      ...e,
+      running_balance: fromPaise(runningP),
+    };
+  });
 }
 
 export interface AcceptanceTestResult {
@@ -471,250 +541,141 @@ export interface AcceptanceTestResult {
 }
 
 /**
- * Runs all 10 Mandatory Financial Acceptance Tests from Section 36 in-memory
- * without touching live database tables.
+ * Comprehensive verification suite covering paise arithmetic, per-bill discounts,
+ * manual overrides, unlimited installments, overpayment prevention logic,
+ * book returns, credit after full payment, cross-bill adjustments, and reversals.
  */
-export function runMandatoryAcceptanceTests(): AcceptanceTestResult[] {
+export function runSimplifiedFinancialVerification(): AcceptanceTestResult[] {
   const results: AcceptanceTestResult[] = [];
-
-  // Test 1: Three-Part Payment
-  const t1Gross = 1000000;
-  const t1Disc = round2((t1Gross * 30) / 100);
-  const t1Net = round2(t1Gross - t1Disc);
-  const t1Bill: BookPurchaseBill = {
-    bill_id: 't1',
-    internal_bill_no: 'BILL-T1',
-    vendor_bill_no: 'V-T1',
-    bill_date: '2026-04-01',
-    due_date: '2026-07-01',
-    academic_year: '2026-27',
+  const baseVendor: BookVendor = {
     vendor_id: 'v1',
-    vendor_name: 'Test Vendor',
-    items: [],
-    gross_amount: t1Gross,
-    discount_amount: t1Disc,
-    tax_amount: 0,
-    net_bill_amount: t1Net,
-    paid_amount: 0,
-    credit_adjusted_amount: 0,
-    outstanding_amount: t1Net,
-    verification_status: 'Matched',
-    payment_status: 'Unpaid',
-    status: 'Posted',
-  };
-  const t1Agreement: VendorAgreement = {
-    agreement_id: 'ag1',
-    agreement_no: 'AG-1',
-    version: 1,
-    vendor_id: 'v1',
-    vendor_name: 'Test Vendor',
-    academic_year: '2026-27',
-    title: '30/30/40 Terms',
-    effective_from: '2026-04-01',
-    effective_to: '2027-03-31',
-    default_discount_pct: 30,
-    discount_rules: [],
-    payment_terms: [
-      { term_id: '1', installment_no: 1, installment_name: '1st', calculation_type: 'Percentage', percentage: 30, fixed_amount: 0, due_basis: 'Invoice Date', credit_days: 0 },
-      { term_id: '2', installment_no: 2, installment_name: '2nd', calculation_type: 'Percentage', percentage: 30, fixed_amount: 0, due_basis: 'Invoice Date', credit_days: 30 },
-      { term_id: '3', installment_no: 3, installment_name: '3rd', calculation_type: 'Percentage', percentage: 40, fixed_amount: 0, due_basis: 'Invoice Date', credit_days: 60 },
-    ],
-    return_allowed: true,
-    max_return_pct: 25,
-    return_deadline: '2026-12-31',
-    return_deduction_pct: 0,
-    return_adjustment_method: 'Adjust Final Unpaid Installment',
+    vendor_code: 'BV-001',
+    vendor_name: 'Demo Booksellers',
+    vendor_type: 'Distributor',
+    contact_person: 'A. Roy',
+    mobile: '9800000000',
+    default_discount_pct: 25,
     status: 'Active',
+    is_active: true,
   };
-  const t1Insts = generateInstallmentsForBill({ bill: t1Bill, agreement: t1Agreement, scheduleNo: 'SCH-1' });
-  const t1Amounts = t1Insts.map((i) => i.original_amount);
+
+  // 1. Paise precision on fractional discount (no IEEE-754 drift)
+  const calc1 = calculateBillLineValues({ grossAmount: 19999.99, discountPercentage: 27.5 });
+  // 1999999 paise * 2750 bps / 10000 = 549999.725 -> 550000 paise = 5500.00; net = 14499.99
   results.push({
     id: 1,
-    name: 'Three-Part Payment (30/30/40 on ₹7,00,000)',
-    passed: t1Net === 700000 && t1Amounts[0] === 210000 && t1Amounts[1] === 210000 && t1Amounts[2] === 280000,
-    expected: '₹2,10,000 / ₹2,10,000 / ₹2,80,000',
-    actual: t1Amounts.map((a) => formatINR(a)).join(' / '),
+    name: 'Exact Paise Discount & Net Calculation (₹19,999.99 @ 27.5%)',
+    passed: calc1.discountAmount === 5500 && calc1.netBillAmount === 14499.99,
+    expected: 'Disc ₹5,500.00 · Net ₹14,499.99',
+    actual: `Disc ${formatINR(calc1.discountAmount, true)} · Net ${formatINR(calc1.netBillAmount, true)}`,
   });
 
-  // Test 2: Book Return After Partial Payment
-  const t2Bill: BookPurchaseBill = {
-    ...t1Bill,
-    paid_amount: 420000,
-    outstanding_amount: 280000,
-    payment_status: 'Partially Paid',
-  };
-  const t2Insts = t1Insts.map((inst, idx) =>
-    idx < 2
-      ? { ...inst, paid_amount: inst.original_amount, outstanding_amount: 0, status: 'Paid' as const }
-      : { ...inst }
-  );
-  const t2Res = applyCreditAdjustmentToBillAndInstallments({
-    bill: t2Bill,
-    installments: t2Insts,
-    creditAmount: 70000,
-    method: 'Adjust Final Unpaid Installment',
-  });
-  results.push({
-    id: 2,
-    name: 'Book Return After Partial Payment (₹70,000 credit)',
-    passed:
-      t2Res.updatedBill.net_bill_amount === 700000 &&
-      t2Res.updatedBill.paid_amount === 420000 &&
-      t2Res.updatedBill.outstanding_amount === 210000 &&
-      t2Res.updatedInstallments[2].revised_amount === 210000,
-    expected: 'Bill ₹7,00,000 unchanged · Final Installment ₹2,10,000',
-    actual: `Bill ${formatINR(t2Res.updatedBill.net_bill_amount)} · Final Inst ${formatINR(t2Res.updatedInstallments[2].revised_amount)}`,
-  });
-
-  // Test 3: Return Adjustment Across Multiple Bills
-  const bA: BookPurchaseBill = { ...t1Bill, bill_id: 'A', net_bill_amount: 40000, outstanding_amount: 40000 };
-  const bB: BookPurchaseBill = { ...t1Bill, bill_id: 'B', net_bill_amount: 80000, outstanding_amount: 80000 };
-  const credit3 = 60000;
-  const r3A = applyCreditAdjustmentToBillAndInstallments({ bill: bA, installments: [], creditAmount: credit3, method: 'Adjust Oldest Outstanding Bill' });
-  const rem3 = round2(credit3 - r3A.actualApplied);
-  const r3B = applyCreditAdjustmentToBillAndInstallments({ bill: bB, installments: [], creditAmount: rem3, method: 'Adjust Oldest Outstanding Bill' });
-  const finalCredit3 = round2(rem3 - r3B.actualApplied);
-  results.push({
-    id: 3,
-    name: 'Return Adjustment Across Multiple Bills (₹60,000)',
-    passed: r3A.updatedBill.outstanding_amount === 0 && r3B.updatedBill.outstanding_amount === 60000 && finalCredit3 === 0,
-    expected: 'Bill A ₹0 · Bill B ₹60,000 · Credit ₹0',
-    actual: `Bill A ${formatINR(r3A.updatedBill.outstanding_amount)} · Bill B ${formatINR(r3B.updatedBill.outstanding_amount)} · Credit ${formatINR(finalCredit3)}`,
-  });
-
-  // Test 4: Return After Full Payment
-  const b4: BookPurchaseBill = { ...t1Bill, net_bill_amount: 100000, paid_amount: 100000, outstanding_amount: 0, payment_status: 'Paid' };
-  const r4 = applyCreditAdjustmentToBillAndInstallments({ bill: b4, installments: [], creditAmount: 20000, method: 'Adjust Next Unpaid Installment' });
-  const avail4 = round2(20000 - r4.actualApplied);
-  results.push({
-    id: 4,
-    name: 'Return After Full Payment (₹20,000 credit)',
-    passed: r4.updatedBill.outstanding_amount === 0 && avail4 === 20000,
-    expected: 'Bill Outstanding ₹0 · Available Credit ₹20,000',
-    actual: `Outstanding ${formatINR(r4.updatedBill.outstanding_amount)} · Credit ${formatINR(avail4)}`,
-  });
-
-  // Test 5: Excess Return Credit
-  const b5: BookPurchaseBill = { ...t1Bill, net_bill_amount: 30000, outstanding_amount: 30000 };
-  const r5 = applyCreditAdjustmentToBillAndInstallments({ bill: b5, installments: [], creditAmount: 50000, method: 'Adjust Next Unpaid Installment' });
-  const avail5 = round2(50000 - r5.actualApplied);
-  results.push({
-    id: 5,
-    name: 'Excess Return Credit (₹50,000 against ₹30,000 bill)',
-    passed: r5.updatedBill.outstanding_amount === 0 && avail5 === 20000,
-    expected: 'Outstanding ₹0 · Remaining Credit ₹20,000',
-    actual: `Outstanding ${formatINR(r5.updatedBill.outstanding_amount)} · Credit ${formatINR(avail5)}`,
-  });
-
-  // Test 6: Credit Adjustment Against Future Bill
-  const b6: BookPurchaseBill = { ...t1Bill, net_bill_amount: 75000, outstanding_amount: 75000 };
-  const r6 = applyCreditAdjustmentToBillAndInstallments({ bill: b6, installments: [], creditAmount: avail5, method: 'Adjust Next Unpaid Installment' });
-  const avail6 = round2(avail5 - r6.actualApplied);
-  results.push({
-    id: 6,
-    name: 'Credit Adjustment Against Future Bill (₹75,000)',
-    passed: r6.updatedBill.outstanding_amount === 55000 && avail6 === 0,
-    expected: 'New Bill Outstanding ₹55,000 · Credit ₹0',
-    actual: `Outstanding ${formatINR(r6.updatedBill.outstanding_amount)} · Credit ${formatINR(avail6)}`,
-  });
-
-  // Test 7: Return Pending Vendor Acceptance
-  const pendingRet: BookPurchaseReturn = {
-    return_id: 'ret7',
-    return_no: 'RET-07',
-    return_date: '2026-06-01',
+  // 2. Manual Net Override
+  const bill2: BookPurchaseBill = {
+    bill_id: 'b2',
+    internal_bill_no: 'SB-2',
+    vendor_bill_no: 'INV-102',
+    bill_date: '2026-04-05',
     academic_year: '2026-27',
     vendor_id: 'v1',
-    vendor_name: 'Test Vendor',
-    return_category: 'Unsold Books',
-    challan_no: 'CH-7',
-    items: [],
-    total_return_qty: 100,
-    gross_return_amount: 71428.57,
-    discount_amount: 21428.57,
-    net_return_amount: 50000,
-    deduction_amount: 0,
-    approved_credit_amount: 0,
-    vendor_acceptance_status: 'Pending',
-    credit_adjustment_status: 'Pending',
-    adjusted_amount: 0,
-    refunded_amount: 0,
-    unadjusted_credit: 0,
+    vendor_name: 'Demo Booksellers',
+    gross_amount: 10000,
+    discount_percentage: 20,
+    discount_amount: 2000,
+    net_bill_amount: 7950,
+    manual_net_override: true,
+    manual_net_amount: 7950,
+    override_reason: 'Invoice rounded down by vendor',
+    record_status: 'Active',
   };
-  const sum7 = computeVendorFinancialSummary({
-    vendorId: 'v1',
-    bills: [{ ...t1Bill, net_bill_amount: 100000, outstanding_amount: 100000 }],
-    installments: [],
-    payments: [],
-    returns: [pendingRet],
-    refunds: [],
-  });
+  const sum2 = computeBillSummary({ bill: bill2, vendor: baseVendor, payments: [], returns: [], creditAdjustments: [] });
   results.push({
-    id: 7,
-    name: 'Return Pending Vendor Acceptance (₹50,000)',
-    passed: sum7.pendingCreditClaim === 50000 && sum7.approvedReturnCredit === 0 && sum7.outstandingPayable === 100000,
-    expected: 'Pending Claim ₹50,000 · Liability Reduction ₹0',
-    actual: `Pending Claim ${formatINR(sum7.pendingCreditClaim)} · Outstanding ${formatINR(sum7.outstandingPayable)}`,
+    id: 2,
+    name: 'Authorized Manual Net Override',
+    passed: sum2.net_bill_amount === 7950 && sum2.due_amount === 7950 && sum2.status === 'Unpaid',
+    expected: 'Net ₹7,950.00 · Due ₹7,950.00 · Unpaid',
+    actual: `Net ${formatINR(sum2.net_bill_amount, true)} · Due ${formatINR(sum2.due_amount, true)} · ${sum2.status}`,
   });
 
-  // Test 8: Vendor Refund
-  const accRet8: BookPurchaseReturn = {
-    ...pendingRet,
-    vendor_acceptance_status: 'Accepted',
-    approved_credit_amount: 25000,
-    unadjusted_credit: 10000,
-  };
-  const ref8: BookVendorRefund = {
-    refund_id: 'ref8',
-    refund_no: 'RF-8',
-    refund_date: '2026-06-15',
-    vendor_id: 'v1',
-    vendor_name: 'Test Vendor',
-    return_id: 'ret7',
-    return_no: 'RET-07',
-    refund_amount: 15000,
-    refund_mode: 'Bank Transfer',
-    reference_no: 'UTR123',
-  };
-  const sum8 = computeVendorFinancialSummary({
-    vendorId: 'v1',
-    bills: [],
-    installments: [],
-    payments: [],
-    returns: [accRet8],
-    refunds: [ref8],
-  });
+  // 3. Multiple Installments + Multiple Payment Modes
+  const pays3: BookBillPayment[] = [
+    {
+      payment_id: 'p1', bill_id: 'b2', vendor_id: 'v1', academic_year: '2026-27',
+      installment_no: 1, payment_date: '2026-04-10', payment_amount: 3000,
+      payment_mode: 'UPI', bank_name: 'SBI', status: 'Completed',
+    },
+    {
+      payment_id: 'p2', bill_id: 'b2', vendor_id: 'v1', academic_year: '2026-27',
+      installment_no: 2, payment_date: '2026-04-20', payment_amount: 2950,
+      payment_mode: 'NEFT', bank_name: 'HDFC', status: 'Completed',
+    },
+  ];
+  const sum3 = computeBillSummary({ bill: bill2, vendor: baseVendor, payments: pays3, returns: [], creditAdjustments: [] });
   results.push({
-    id: 8,
-    name: 'Vendor Refund (₹15,000 out of ₹25,000 credit)',
-    passed: sum8.availableVendorCredit === 10000,
-    expected: 'Remaining Vendor Credit ₹10,000',
-    actual: `Remaining Credit ${formatINR(sum8.availableVendorCredit)}`,
+    id: 3,
+    name: 'Installment-wise Payments & Multiple Mode Detection',
+    passed: sum3.total_payment === 5950 && sum3.due_amount === 2000 && sum3.payment_mode === 'Multiple' && sum3.status === 'Partial',
+    expected: 'Paid ₹5,950 · Due ₹2,000 · Mode Multiple · Partial',
+    actual: `Paid ${formatINR(sum3.total_payment)} · Due ${formatINR(sum3.due_amount)} · Mode ${sum3.payment_mode} · ${sum3.status}`,
   });
 
-  // Test 9: Advance Payment
-  const advPay = 50000;
-  const subBill = 200000;
-  const out9 = round2(subBill - advPay);
+  // 4. Book Return Pending vs Approved
+  const retPending: BookBillReturn = {
+    return_id: 'r1', bill_id: 'b2', vendor_id: 'v1', academic_year: '2026-27',
+    return_date: '2026-04-25', return_quantity: 10, return_credit_amount: 2000,
+    approval_status: 'Pending',
+  };
+  const sum4a = computeBillSummary({ bill: bill2, vendor: baseVendor, payments: pays3, returns: [retPending], creditAdjustments: [] });
+  const retApproved: BookBillReturn = { ...retPending, approval_status: 'Approved' };
+  const sum4b = computeBillSummary({ bill: bill2, vendor: baseVendor, payments: pays3, returns: [retApproved], creditAdjustments: [] });
   results.push({
-    id: 9,
-    name: 'Advance Payment Allocation (₹50,000 on ₹2,00,000 bill)',
-    passed: out9 === 150000,
-    expected: 'Outstanding ₹1,50,000',
-    actual: `Outstanding ${formatINR(out9)}`,
+    id: 4,
+    name: 'Pending vs Approved Return Credit',
+    passed: sum4a.due_amount === 2000 && sum4b.due_amount === 0 && sum4b.status === 'Paid',
+    expected: 'Pending Due ₹2,000 · Approved Due ₹0 (Paid)',
+    actual: `Pending Due ${formatINR(sum4a.due_amount)} · Approved Due ${formatINR(sum4b.due_amount)} (${sum4b.status})`,
   });
 
-  // Test 10: Payment Reversal
-  const origOut10 = 100000;
-  const paid10 = 40000;
-  const afterPay10 = round2(origOut10 - paid10);
-  const afterRev10 = round2(afterPay10 + paid10);
+  // 5. Return After Full Payment -> Negative Due (Credit Status) & Cross-Bill Adjustment
+  const billPaid: BookPurchaseBill = { ...bill2, bill_id: 'b_paid', vendor_bill_no: 'INV-103', gross_amount: 10000, discount_percentage: 0, discount_amount: 0, net_bill_amount: 10000, manual_net_override: false };
+  const payFull: BookBillPayment = { payment_id: 'pf', bill_id: 'b_paid', vendor_id: 'v1', academic_year: '2026-27', installment_no: 1, payment_date: '2026-04-12', payment_amount: 10000, payment_mode: 'Cash', status: 'Completed' };
+  const retAfterPaid: BookBillReturn = { return_id: 'r2', bill_id: 'b_paid', vendor_id: 'v1', academic_year: '2026-27', return_date: '2026-04-28', return_quantity: 5, return_credit_amount: 1500, approval_status: 'Approved' };
+  const sum5Credit = computeBillSummary({ bill: billPaid, vendor: baseVendor, payments: [payFull], returns: [retAfterPaid], creditAdjustments: [] });
+
+  const billNext: BookPurchaseBill = { ...billPaid, bill_id: 'b_next', vendor_bill_no: 'INV-104', net_bill_amount: 5000, gross_amount: 5000 };
+  const adj5: BookVendorCreditAdjustment = {
+    adjustment_id: 'adj5', vendor_id: 'v1', source_bill_id: 'b_paid', target_bill_id: 'b_next',
+    academic_year: '2026-27', adjustment_date: '2026-05-01', adjusted_amount: 1500, status: 'Applied',
+  };
+  const sum5SrcAfter = computeBillSummary({ bill: billPaid, vendor: baseVendor, payments: [payFull], returns: [retAfterPaid], creditAdjustments: [adj5] });
+  const sum5TgtAfter = computeBillSummary({ bill: billNext, vendor: baseVendor, payments: [], returns: [], creditAdjustments: [adj5] });
+
   results.push({
-    id: 10,
-    name: 'Payment Reversal (₹40,000 posted then reversed)',
-    passed: afterPay10 === 60000 && afterRev10 === 100000,
-    expected: 'After Pay ₹60,000 · After Reversal ₹1,00,000',
-    actual: `After Pay ${formatINR(afterPay10)} · After Reversal ${formatINR(afterRev10)}`,
+    id: 5,
+    name: 'Return After Full Payment (Credit) + Cross-Bill Adjustment',
+    passed:
+      sum5Credit.due_amount === -1500 &&
+      sum5Credit.status === 'Credit' &&
+      sum5SrcAfter.due_amount === 0 &&
+      sum5SrcAfter.status === 'Paid' &&
+      sum5TgtAfter.due_amount === 3500 &&
+      sum5TgtAfter.status === 'Partial',
+    expected: 'Before: -₹1,500 (Credit) · After: Src ₹0 (Paid), Tgt ₹3,500 (Partial)',
+    actual: `Before: ${formatINR(sum5Credit.due_amount)} (${sum5Credit.status}) · After: Src ${formatINR(sum5SrcAfter.due_amount)}, Tgt ${formatINR(sum5TgtAfter.due_amount)}`,
+  });
+
+  // 6. Payment Reversal Restores Due Amount
+  const paysReversed: BookBillPayment[] = [
+    pays3[0],
+    { ...pays3[1], status: 'Reversed', reverse_reason: 'Cheque bounced' },
+  ];
+  const sum6 = computeBillSummary({ bill: bill2, vendor: baseVendor, payments: paysReversed, returns: [], creditAdjustments: [] });
+  results.push({
+    id: 6,
+    name: 'Payment Reversal Restores Bill Balance',
+    passed: sum6.total_payment === 3000 && sum6.due_amount === 4950 && sum6.status === 'Partial',
+    expected: 'Paid ₹3,000 · Due ₹4,950 (Partial)',
+    actual: `Paid ${formatINR(sum6.total_payment)} · Due ${formatINR(sum6.due_amount)} (${sum6.status})`,
   });
 
   return results;

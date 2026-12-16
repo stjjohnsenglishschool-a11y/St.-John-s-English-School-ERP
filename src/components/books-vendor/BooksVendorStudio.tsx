@@ -1,42 +1,71 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   BookOpen,
-  CreditCard,
-  FileCheck2,
+  Copy,
+  Database,
+  FileSpreadsheet,
   LayoutDashboard,
   RefreshCw,
-  ShoppingCart,
   Users,
+  X,
 } from 'lucide-react';
 import { ACADEMIC_YEAR_OPTIONS, getCurrentAcademicYear } from '../../lib/academicYear';
 import {
   BooksVendorState,
   EMPTY_BOOKS_VENDOR_STATE,
-  fetchSchoolClassesAndSubjects,
   loadAllBooksVendorData,
 } from '../../lib/booksVendorDb';
-import { BookPurchaseOrder } from '../../lib/booksVendorTypes';
-import AgreementsTab from './AgreementsTab';
-import BillsAndPaymentsTab from './BillsAndPaymentsTab';
+import { computeAllBillSummaries } from '../../lib/booksVendorEngine';
+import { SUPABASE_BOOKS_VENDOR_SQL } from '../../lib/booksVendorSql';
 import BooksVendorOverview from './BooksVendorOverview';
 import BooksVendorPrintModal, { PrintDocPayload } from './BooksVendorPrintModal';
-import LedgerAndSettlementTab from './LedgerAndSettlementTab';
-import ProcurementAndGrnTab from './ProcurementAndGrnTab';
-import ReturnsAndAdjustmentTab from './ReturnsAndAdjustmentTab';
-import VendorsAndCatalogTab from './VendorsAndCatalogTab';
+import LedgerAndReportsTab from './LedgerAndReportsTab';
+import PaymentsAndReturnsTab from './PaymentsAndReturnsTab';
+import PurchaseBillsTab from './PurchaseBillsTab';
+import VendorMasterTab from './VendorMasterTab';
 
-type MainTab =
-  | 'overview'
-  | 'vendors'
-  | 'agreements'
-  | 'procurement'
-  | 'bills'
-  | 'returns'
-  | 'ledger';
+type MainTab = 'overview' | 'vendors' | 'bills' | 'payments_returns' | 'ledger_reports';
+
+interface SessionUserLike {
+  user_name?: string;
+  user_full_name?: string;
+  role?: string;
+  allowed_modules?: string[];
+}
+
+const FINANCE_ADMIN_ROLES = new Set([
+  'admin',
+  'administrator',
+  'super_admin',
+  'super admin',
+  'school_admin',
+  'school admin',
+  'principal',
+  'director',
+  'accountant',
+  'accounts',
+  'finance',
+  'finance_manager',
+  'bursar',
+]);
+
+function resolveCurrentSessionUser(propUser: unknown): SessionUserLike | null {
+  if (propUser && typeof propUser === 'object') {
+    return propUser as SessionUserLike;
+  }
+  try {
+    const raw = localStorage.getItem('sjes_logged_in_user');
+    if (raw) return JSON.parse(raw) as SessionUserLike;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
 export default function BooksVendorStudio({
   setToast,
+  currentUser,
 }: {
   setToast: (msg: string) => void;
   currentUser?: unknown;
@@ -45,82 +74,98 @@ export default function BooksVendorStudio({
   const [loading, setLoading] = useState(true);
   const [academicYear, setAcademicYear] = useState<string>(() => getCurrentAcademicYear());
   const [activeTab, setActiveTab] = useState<MainTab>('overview');
-  const [procurementSubView, setProcurementSubView] = useState<'planning' | 'po' | 'grn' | 'stock'>('po');
-  const [returnsSubView, setReturnsSubView] = useState<'returns' | 'adjustment' | 'refunds'>('returns');
   const [selectedVendorId, setSelectedVendorId] = useState<string>('');
-  const [pendingBillFromPO, setPendingBillFromPO] = useState<BookPurchaseOrder | null>(null);
-
-  const [classes, setClasses] = useState<string[]>([]);
-  const [subjects, setSubjects] = useState<string[]>([]);
+  const [quickAddSignal, setQuickAddSignal] = useState<number>(0);
   const [printDoc, setPrintDoc] = useState<PrintDocPayload | null>(null);
+  const [dismissSqlNotice, setDismissSqlNotice] = useState(false);
 
-  const loadAll = useCallback(async (showToast = false) => {
-    setLoading(true);
-    try {
-      const [bvData, meta] = await Promise.all([
-        loadAllBooksVendorData(),
-        fetchSchoolClassesAndSubjects(),
-      ]);
-      setState(bvData);
-      setClasses(meta.classes);
-      setSubjects(meta.subjects);
-      if (showToast) {
-        setToast('Books Vendor workspace synchronized.');
+  const sessionUser = useMemo(() => resolveCurrentSessionUser(currentUser), [currentUser]);
+  const currentUserName =
+    sessionUser?.user_full_name || sessionUser?.user_name || 'School Admin';
+  const currentUserRole = sessionUser?.role || 'Administrator';
+  const roleLower = String(sessionUser?.role || '').trim().toLowerCase();
+
+  // RBAC: Authorized Finance/Admin roles get full edit, override, reversal & unmasked bank access.
+  // If no explicit role is logged in (direct demo preview), allow standard workspace operations;
+  // if a non-finance role is explicitly logged in (e.g. Teacher / Viewer), keep read-only + masked bank numbers.
+  const isAuthorizedFinance = !roleLower || FINANCE_ADMIN_ROLES.has(roleLower);
+  const canEditFinance = isAuthorizedFinance;
+  const canAuthorizeOverride = isAuthorizedFinance;
+  const canViewBankDetails = isAuthorizedFinance;
+
+  const loadAll = useCallback(
+    async (showToast = false) => {
+      setLoading(true);
+      try {
+        const bvData = await loadAllBooksVendorData();
+        setState(bvData);
+        if (showToast) {
+          setToast('Books Vendor data synchronized.');
+        }
+      } catch {
+        setToast('Failed to load Books Vendor data.');
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      setToast('Failed to load Books Vendor workspace.');
-    } finally {
-      setLoading(false);
-    }
-  }, [setToast]);
+    },
+    [setToast]
+  );
 
   useEffect(() => {
     void loadAll(false);
   }, [loadAll]);
 
-  const handleNavigateFromOverview = (tab: string) => {
-    if (tab === 'grn') {
-      setProcurementSubView('stock');
-      setActiveTab('procurement');
-    } else if (tab === 'returns') {
-      setReturnsSubView('returns');
-      setActiveTab('returns');
-    } else if (tab === 'bills') {
-      setActiveTab('bills');
-    } else if (tab === 'agreements') {
-      setActiveTab('agreements');
-    } else if (tab === 'vendors') {
-      setActiveTab('vendors');
-    }
+  const billSummaries = useMemo(
+    () =>
+      computeAllBillSummaries({
+        bills: state.bills,
+        vendors: state.vendors,
+        payments: state.payments,
+        returns: state.returns,
+        creditAdjustments: state.creditAdjustments,
+      }),
+    [state.bills, state.vendors, state.payments, state.returns, state.creditAdjustments]
+  );
+
+  const handleQuickAddBill = () => {
+    setActiveTab('bills');
+    setQuickAddSignal((n) => n + 1);
   };
 
-  const handleOpenVendorWorkspace = (vendorId: string) => {
+  const handleOpenVendorLedger = (vendorId: string) => {
     setSelectedVendorId(vendorId);
-    setActiveTab('ledger');
+    setActiveTab('ledger_reports');
+  };
+
+  const handleCopyMigrationSql = async () => {
+    try {
+      await navigator.clipboard.writeText(SUPABASE_BOOKS_VENDOR_SQL);
+      setToast('Supabase SQL migration snippet copied to clipboard.');
+    } catch {
+      setToast('Open supabase/migrations/202612160001_books_vendor_simplification.sql to copy SQL.');
+    }
   };
 
   const tabs: { id: MainTab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="h-3.5 w-3.5" /> },
-    { id: 'vendors', label: 'Vendors & Books', icon: <Users className="h-3.5 w-3.5" /> },
-    { id: 'agreements', label: 'Agreements', icon: <FileCheck2 className="h-3.5 w-3.5" /> },
-    { id: 'procurement', label: 'Planning & PO / GRN', icon: <ShoppingCart className="h-3.5 w-3.5" /> },
-    { id: 'bills', label: 'Bills & Payments', icon: <CreditCard className="h-3.5 w-3.5" /> },
-    { id: 'returns', label: 'Returns & Bill Adjustment', icon: <ArrowRightLeft className="h-3.5 w-3.5" /> },
-    { id: 'ledger', label: 'Ledger & Settlement', icon: <BookOpen className="h-3.5 w-3.5" /> },
+    { id: 'vendors', label: 'Vendor Master', icon: <Users className="h-3.5 w-3.5" /> },
+    { id: 'bills', label: 'Purchase Bills', icon: <FileSpreadsheet className="h-3.5 w-3.5" /> },
+    { id: 'payments_returns', label: 'Payments & Returns', icon: <ArrowRightLeft className="h-3.5 w-3.5" /> },
+    { id: 'ledger_reports', label: 'Ledger & Reports', icon: <BookOpen className="h-3.5 w-3.5" /> },
   ];
 
   return (
     <div className="space-y-4">
-      {/* Studio Top Bar */}
+      {/* Studio Hero Header matching Portal Theme */}
       <div className="module-hero bv-studio-hero">
         <div className="hero-left">
-          <span className="overline">FINANCE &amp; PROCUREMENT STUDIO</span>
+          <span className="overline">FINANCE · BOOKS VENDOR ACCOUNTS</span>
           <div className="hero-title-row">
-            <h1>Books Vendor Procurement &amp; Accounts</h1>
-            <span className="count-badge">{state.vendors.length} Vendors</span>
+            <h1>Books Vendor Purchase &amp; Payment Register</h1>
+            <span className="count-badge">{billSummaries.length} Bills</span>
           </div>
           <p>
-            Vendor Master · Dynamic Agreements · PO &amp; GRN · Purchase Billing · Installments · Returns &amp; Existing Bill Credit Adjustment
+            Vendor Master · Bill-wise Purchase Register · Installment Payments · Book Returns · Credit Adjustment &amp; Ledger Reports
           </p>
         </div>
 
@@ -130,6 +175,7 @@ export default function BooksVendorStudio({
             onChange={(e) => setAcademicYear(e.target.value)}
             className="h-10 rounded-lg border border-white/40 bg-white px-3 text-xs font-bold text-slate-900"
           >
+            <option value="ALL">All Academic Sessions</option>
             {ACADEMIC_YEAR_OPTIONS.map((yr) => (
               <option key={yr} value={yr}>
                 Session {yr}
@@ -149,123 +195,149 @@ export default function BooksVendorStudio({
         </div>
       </div>
 
-      {/* Horizontal Tab Bar */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5">
-        {tabs.map((t) => {
-          const isActive = activeTab === t.id;
-          return (
+      {/* Non-intrusive Supabase Migration Notice when new tables/views are pending */}
+      {!state.schemaReady && !dismissSqlNotice && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+          <div className="flex items-center gap-2">
+            <Database className="h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <strong>Supabase Schema Update Recommended:</strong> Pending tables/views (
+              <span className="font-mono">{state.missingObjects.slice(0, 4).join(', ')}</span>
+              {state.missingObjects.length > 4 ? ` +${state.missingObjects.length - 4} more` : ''}). Run{' '}
+              <span className="font-mono font-semibold">
+                supabase/migrations/202612160001_books_vendor_simplification.sql
+              </span>{' '}
+              in Supabase SQL Editor for full cloud sync.
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
             <button
-              key={t.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
-                isActive
-                  ? 'bg-[#0b213d] text-white'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
+              onClick={() => void handleCopyMigrationSql()}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
             >
-              {t.icon}
-              {t.label}
+              <Copy className="h-3 w-3" /> Copy SQL
             </button>
-          );
-        })}
+            <button
+              type="button"
+              onClick={() => setDismissSqlNotice(true)}
+              className="text-amber-700 hover:text-amber-950"
+              title="Dismiss notice"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Five-Tab Navigation Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {tabs.map((t) => {
+            const isActive = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                  isActive
+                    ? 'bg-[#0b213d] text-white'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                {t.icon}
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {!canEditFinance && (
+          <span className="rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+            Read-Only Mode ({currentUserRole})
+          </span>
+        )}
       </div>
 
-      {/* Tab Content */}
+      {/* Main Content Area */}
       {loading && state.vendors.length === 0 && state.bills.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-xs text-slate-500">
-          Loading Books Vendor procurement &amp; accounts workspace...
+          Loading Books Vendor Purchase &amp; Payment Register...
         </div>
       ) : (
         <>
           {activeTab === 'overview' && (
             <BooksVendorOverview
               state={state}
+              billSummaries={billSummaries}
               academicYear={academicYear}
-              onNavigateTab={handleNavigateFromOverview}
-              onSelectVendorWorkspace={handleOpenVendorWorkspace}
+              canEditFinance={canEditFinance}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onQuickAddBill={handleQuickAddBill}
+              onOpenVendorLedger={handleOpenVendorLedger}
             />
           )}
 
           {activeTab === 'vendors' && (
-            <VendorsAndCatalogTab
+            <VendorMasterTab
               state={state}
               setState={setState}
-              classes={classes}
-              subjects={subjects}
-              onSelectVendorWorkspace={handleOpenVendorWorkspace}
+              billSummaries={billSummaries}
+              canEditFinance={canEditFinance}
+              canViewBankDetails={canViewBankDetails}
+              currentUserName={currentUserName}
+              currentUserRole={currentUserRole}
+              onOpenVendorLedger={handleOpenVendorLedger}
               setToast={setToast}
             />
-          )}
-
-          {activeTab === 'agreements' && (
-            <AgreementsTab
-              state={state}
-              setState={setState}
-              academicYear={academicYear}
-              classes={classes}
-              setToast={setToast}
-            />
-          )}
-
-          {activeTab === 'procurement' && (
-            <React.Fragment key={procurementSubView}>
-              <ProcurementAndGrnTab
-                state={state}
-                setState={setState}
-                academicYear={academicYear}
-                classes={classes}
-                subjects={subjects}
-                initialSubView={procurementSubView}
-                onCreateBillFromPO={(po) => {
-                  setPendingBillFromPO(po);
-                  setActiveTab('bills');
-                }}
-                onPrint={(doc) => setPrintDoc(doc)}
-                setToast={setToast}
-              />
-            </React.Fragment>
           )}
 
           {activeTab === 'bills' && (
-            <BillsAndPaymentsTab
+            <PurchaseBillsTab
               state={state}
               setState={setState}
+              billSummaries={billSummaries}
               academicYear={academicYear}
-              pendingBillFromPO={pendingBillFromPO}
-              onClearPendingPO={() => setPendingBillFromPO(null)}
+              canEditFinance={canEditFinance}
+              canAuthorizeOverride={canAuthorizeOverride}
+              currentUserName={currentUserName}
+              currentUserRole={currentUserRole}
+              quickAddSignal={quickAddSignal}
               onPrint={(doc) => setPrintDoc(doc)}
               setToast={setToast}
             />
           )}
 
-          {activeTab === 'returns' && (
-            <React.Fragment key={returnsSubView}>
-              <ReturnsAndAdjustmentTab
-                state={state}
-                setState={setState}
-                academicYear={academicYear}
-                initialSubView={returnsSubView}
-                onPrint={(doc) => setPrintDoc(doc)}
-                setToast={setToast}
-              />
-            </React.Fragment>
+          {activeTab === 'payments_returns' && (
+            <PaymentsAndReturnsTab
+              state={state}
+              setState={setState}
+              billSummaries={billSummaries}
+              academicYear={academicYear}
+              canEditFinance={canEditFinance}
+              canAuthorizeOverride={canAuthorizeOverride}
+              currentUserName={currentUserName}
+              currentUserRole={currentUserRole}
+              onPrint={(doc) => setPrintDoc(doc)}
+              setToast={setToast}
+            />
           )}
 
-          {activeTab === 'ledger' && (
-            <LedgerAndSettlementTab
+          {activeTab === 'ledger_reports' && (
+            <LedgerAndReportsTab
               state={state}
+              billSummaries={billSummaries}
               academicYear={academicYear}
               selectedVendorId={selectedVendorId}
               onSelectVendorId={setSelectedVendorId}
               onPrint={(doc) => setPrintDoc(doc)}
-              setToast={setToast}
             />
           )}
         </>
       )}
 
-      {/* A4 Print Modal */}
+      {/* Printable Statements / Vouchers Modal */}
       <BooksVendorPrintModal doc={printDoc} onClose={() => setPrintDoc(null)} />
     </div>
   );
