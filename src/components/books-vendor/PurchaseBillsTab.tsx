@@ -12,12 +12,14 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import {
   BooksVendorState,
   appendAuditLog,
+  deletePurchaseBillRecord,
   exportToCsv,
   exportToXlsx,
   generateUuid,
@@ -129,6 +131,8 @@ export default function PurchaseBillsTab({
   const [viewBillId, setViewBillId] = useState<string | null>(null);
   const [payBillId, setPayBillId] = useState<string | null>(null);
   const [returnBillId, setReturnBillId] = useState<string | null>(null);
+  const [deleteBillTarget, setDeleteBillTarget] = useState<ComputedBillSummary | null>(null);
+  const [deletingBill, setDeletingBill] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
   const effectiveSession = academicYear && academicYear !== 'ALL' ? academicYear : '2026-27';
@@ -469,6 +473,43 @@ export default function PurchaseBillsTab({
     }
   };
 
+  const handleConfirmDeleteBill = async () => {
+    if (!deleteBillTarget) return;
+    setDeletingBill(true);
+    try {
+      const res = await deletePurchaseBillRecord(deleteBillTarget.bill_id, state);
+      if (!res.ok || !res.bills) {
+        setToast(res.error || `Failed to delete bill ${deleteBillTarget.bill_number}.`);
+        return;
+      }
+
+      const logs = await appendAuditLog(
+        {
+          entity_type: 'purchase_bill',
+          entity_id: deleteBillTarget.bill_id,
+          action: 'DELETE_PURCHASE_BILL',
+          performed_by: currentUserName,
+          performed_role: currentUserRole,
+          old_values: deleteBillTarget.bill as any,
+        },
+        state.auditLogs
+      );
+
+      setState((prev) => ({
+        ...prev,
+        bills: res.bills!,
+        payments: res.payments ?? prev.payments,
+        returns: res.returns ?? prev.returns,
+        creditAdjustments: res.creditAdjustments ?? prev.creditAdjustments,
+        auditLogs: logs,
+      }));
+      setToast(`Deleted Purchase Bill ${deleteBillTarget.bill_number} from Supabase.`);
+      setDeleteBillTarget(null);
+    } finally {
+      setDeletingBill(false);
+    }
+  };
+
   const handleExportBillsXlsx = async () => {
     await exportToXlsx(`Books_Purchase_Bills_${academicYear || 'All'}.xlsx`, [
       {
@@ -729,6 +770,16 @@ export default function PurchaseBillsTab({
           >
             <Printer className="h-3.5 w-3.5" />
           </button>
+          {canEditFinance && (
+            <button
+              type="button"
+              onClick={() => setDeleteBillTarget(s)}
+              className="rounded border border-rose-200 p-1 text-rose-600 hover:bg-rose-50"
+              title="Delete Purchase Bill"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </td>
     </tr>
@@ -1575,6 +1626,49 @@ export default function PurchaseBillsTab({
         currentUserRole={currentUserRole}
         setToast={setToast}
       />
+
+      {/* Delete Purchase Bill Confirmation Modal */}
+      {deleteBillTarget && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => !deletingBill && setDeleteBillTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-xs shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-rose-700">Delete Purchase Bill Permanently?</h3>
+            <p className="mt-1.5 text-slate-600">
+              Bill <strong>{deleteBillTarget.bill_number}</strong> ({deleteBillTarget.vendor_name},{' '}
+              {formatINR(deleteBillTarget.net_bill_amount, true)}) will be permanently deleted from Supabase.
+            </p>
+            {(deleteBillTarget.payments.length > 0 || deleteBillTarget.returns.length > 0) && (
+              <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+                This bill also has {deleteBillTarget.payments.length} payment installment(s) and{' '}
+                {deleteBillTarget.returns.length} book return(s), which will also be removed.
+              </div>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingBill}
+                onClick={() => setDeleteBillTarget(null)}
+                className="rounded-lg border border-slate-300 px-3.5 py-1.5 font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingBill}
+                onClick={() => void handleConfirmDeleteBill()}
+                className="rounded-lg bg-rose-600 px-4 py-1.5 font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingBill ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

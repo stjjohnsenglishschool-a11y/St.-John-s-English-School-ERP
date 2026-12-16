@@ -9,12 +9,14 @@ import {
   Printer,
   RotateCcw,
   ShieldAlert,
+  Trash2,
   X,
   XCircle,
 } from 'lucide-react';
 import {
   BooksVendorState,
   appendAuditLog,
+  deleteBillReturnRecord,
   generateUuid,
   saveBillPaymentRecord,
   saveBillReturnRecord,
@@ -78,6 +80,8 @@ export default function PaymentsAndReturnsTab({
   const [reverseReason, setReverseReason] = useState('');
 
   const [returnTargetBillId, setReturnTargetBillId] = useState<string | null>(null);
+  const [deleteReturnTarget, setDeleteReturnTarget] = useState<BookBillReturn | null>(null);
+  const [deletingReturn, setDeletingReturn] = useState(false);
 
   // Credit Adjustment form state
   const [sourceCreditBillId, setSourceCreditBillId] = useState('');
@@ -255,6 +259,39 @@ export default function PaymentsAndReturnsTab({
       auditLogs: logs,
     }));
     setToast(`Book Return marked as ${status}.`);
+  };
+
+  const handleConfirmDeleteReturn = async () => {
+    if (!deleteReturnTarget) return;
+    setDeletingReturn(true);
+    try {
+      const res = await deleteBillReturnRecord(deleteReturnTarget, state);
+      if (!res.ok || !res.returns) {
+        setToast(res.error || 'Failed to delete book return.');
+        return;
+      }
+      const logs = await appendAuditLog(
+        {
+          entity_type: 'return',
+          entity_id: deleteReturnTarget.return_id,
+          action: 'DELETE_RETURN',
+          performed_by: currentUserName,
+          performed_role: currentUserRole,
+          old_values: deleteReturnTarget as any,
+        },
+        state.auditLogs
+      );
+      setState((prev) => ({
+        ...prev,
+        returns: res.returns!,
+        bills: res.bills ?? prev.bills,
+        auditLogs: logs,
+      }));
+      setToast('Book Return deleted and bill balance recalculated.');
+      setDeleteReturnTarget(null);
+    } finally {
+      setDeletingReturn(false);
+    }
   };
 
   const handleApplyCreditAdjustment = async (e: React.FormEvent) => {
@@ -701,6 +738,16 @@ export default function PaymentsAndReturnsTab({
                               >
                                 <Printer className="h-3.5 w-3.5" />
                               </button>
+                              {canEditFinance && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteReturnTarget(r)}
+                                  className="rounded border border-rose-200 p-1 text-rose-600 hover:bg-rose-50"
+                                  title="Delete Book Return"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1003,6 +1050,42 @@ export default function PaymentsAndReturnsTab({
         onClose={() => setReturnTargetBillId(null)}
         setToast={setToast}
       />
+      {/* Delete Book Return Confirmation Modal */}
+      {deleteReturnTarget && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => !deletingReturn && setDeleteReturnTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-xs shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-rose-700">Delete Book Return Permanently?</h3>
+            <p className="mt-1.5 text-slate-600">
+              This will permanently remove return entry{' '}
+              <strong>{deleteReturnTarget.credit_note_number || deleteReturnTarget.return_date}</strong> ({formatINR(deleteReturnTarget.return_credit_amount, true)}) from Supabase and recalculate the bill due balance.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingReturn}
+                onClick={() => setDeleteReturnTarget(null)}
+                className="rounded-lg border border-slate-300 px-3.5 py-1.5 font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingReturn}
+                onClick={() => void handleConfirmDeleteReturn()}
+                className="rounded-lg bg-rose-600 px-4 py-1.5 font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingReturn ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

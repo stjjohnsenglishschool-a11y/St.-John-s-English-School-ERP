@@ -481,7 +481,7 @@ export default function SalaryIncrementStudio({
     if (!window.confirm(`Delete increment record for ${rec.employee_name}? Note: deleting history will not revert Employee Master basic salary.`)) {
       return;
     }
-    const res = await deleteDocument('salary_increment', 'increment_id', rec);
+    const res = await deleteDocument('salary_increment', rec.increment_id, rec, 'increment_id');
     if (!res.success) {
       setToast(`❌ ${res.error || 'Delete failed'}`);
       return;

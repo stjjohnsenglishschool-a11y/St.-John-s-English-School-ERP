@@ -939,12 +939,142 @@ export async function deleteSupabaseRecord(
   tableName: string,
   matchField: string,
   matchValue: any
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; deleted?: boolean; error?: string }> {
   try {
     const valStr = String(matchValue || '').trim()
-    if (!valStr) return { success: true }
+    if (!valStr) return { success: true, deleted: false }
 
-    // List of possible cache keys to purge
+    // Order candidate columns smartly: avoid UUID cast failures when value isn't a UUID
+    const allCandidateFields = [
+      matchField,
+      'balance_id',
+      'ledger_id',
+      'leave_app_id',
+      'slip_id',
+      'fee_id',
+      'fee_struct_id',
+      'head_id',
+      'income_id',
+      'expense_id',
+      'asset_id',
+      'item_id',
+      'letter_id',
+      'offer_id',
+      'card_id',
+      'attendance_id',
+      'doc_id',
+      'increment_id',
+      'notice_id',
+      'assignment_id',
+      'user_id',
+      'admission_no',
+      'student_id',
+      'emp_code',
+      'emp_id',
+      'department_code',
+      'department_id',
+      'class_id',
+      'subject_id',
+      'vendor_code',
+      'vendor_id',
+      'head_code',
+      'id',
+      'code'
+    ].filter(
+      (v, i, a) => v && v !== '_docId' && a.indexOf(v) === i
+    )
+
+    const isValUuid = isUUID(valStr)
+    const deleteFields = isValUuid
+      ? allCandidateFields
+      : [
+          ...allCandidateFields.filter((f) => f === matchField || !f.endsWith('_id') && f !== 'id'),
+          ...allCandidateFields.filter((f) => f !== matchField && (f.endsWith('_id') || f === 'id')),
+        ]
+
+    let deletedAny = false
+    let constraintOrRlsError: string | undefined
+    let tableMissing = false
+
+    for (const field of deleteFields) {
+      try {
+        const { data, error } = await supabase
+          .from(tableName)
+          .delete()
+          .eq(field, matchValue)
+          .select()
+
+        if (!error && data && data.length > 0) {
+          deletedAny = true
+          break
+        }
+        if (error) {
+          if (/Could not find the table|relation .* does not exist|schema cache/i.test(error.message) || error.code === 'PGRST205' || error.code === '42P01') {
+            tableMissing = true
+            break
+          }
+          if (
+            !/column .* does not exist|Could not find the .* column|invalid input syntax for type uuid/i.test(
+              error.message
+            )
+          ) {
+            constraintOrRlsError = error.message
+            // Stop immediately on FK or RLS errors instead of masking them with later column tries
+            if (/foreign key|violates|row-level security|permission denied/i.test(error.message)) {
+              break
+            }
+          }
+        }
+      } catch {
+        // try next
+      }
+    }
+
+    if (!deletedAny && constraintOrRlsError) {
+      return { success: false, deleted: false, error: constraintOrRlsError }
+    }
+
+    if (!deletedAny && !tableMissing) {
+      // Check across candidate fields if the row is still present in Supabase (e.g. RLS silently blocked DELETE)
+      const checkFields = [
+        matchField !== '_docId' ? matchField : '',
+        'emp_id',
+        'emp_code',
+        'student_id',
+        'admission_no',
+        'vendor_id',
+        'vendor_code',
+        'department_id',
+        'department_code',
+        'head_id',
+        'increment_id',
+        'fee_id',
+        'expense_id',
+        'income_id',
+        'id',
+      ].filter((v, i, a) => v && a.indexOf(v) === i)
+
+      for (const cf of checkFields) {
+        try {
+          const { data: stillThere, error: selErr } = await supabase
+            .from(tableName)
+            .select('*')
+            .eq(cf, matchValue)
+            .limit(1)
+          if (!selErr && stillThere && stillThere.length > 0) {
+            return {
+              success: false,
+              deleted: false,
+              error: `Delete blocked by Supabase RLS policy on "${tableName}". Run the DELETE policy in Supabase SQL Editor.`,
+            }
+          }
+        } catch {
+          // try next check column
+        }
+      }
+    }
+
+    // Purge from all local caches ONLY after Supabase confirmed deletion or confirmed row isn't blocked
     const cacheKeys = [
       `sjes_table_${tableName}`,
       tableName === 'student_master' ? 'sjes_table_students' : null,
@@ -982,6 +1112,7 @@ export async function deleteSupabaseRecord(
                 item.fee_id,
                 item.fee_struct_id,
                 item.head_id,
+                item.head_code,
                 item.notice_id,
                 item.assignment_id,
                 item.expense_id,
@@ -1007,95 +1138,9 @@ export async function deleteSupabaseRecord(
       }
     }
 
-    // Attempt delete in Supabase across possible primary key column names (never query _docId column)
-    const deleteFields = [
-      matchField,
-      'balance_id',
-      'ledger_id',
-      'leave_app_id',
-      'slip_id',
-      'fee_id',
-      'fee_struct_id',
-      'head_id',
-      'income_id',
-      'expense_id',
-      'asset_id',
-      'item_id',
-      'letter_id',
-      'offer_id',
-      'card_id',
-      'attendance_id',
-      'doc_id',
-      'increment_id',
-      'notice_id',
-      'assignment_id',
-      'user_id',
-      'admission_no',
-      'student_id',
-      'emp_code',
-      'emp_id',
-      'department_code',
-      'department_id',
-      'class_id',
-      'subject_id',
-      'vendor_code',
-      'vendor_id',
-      'id',
-      'code'
-    ].filter(
-      (v, i, a) => v && v !== '_docId' && a.indexOf(v) === i
-    )
-
-    let deletedAny = false
-    let constraintOrRlsError: string | undefined
-
-    for (const field of deleteFields) {
-      try {
-        const { data, error } = await supabase
-          .from(tableName)
-          .delete()
-          .eq(field, matchValue)
-          .select()
-
-        if (!error && data && data.length > 0) {
-          deletedAny = true
-          break
-        }
-        if (error && !/column .* does not exist|Could not find the/i.test(error.message)) {
-          constraintOrRlsError = error.message
-        }
-      } catch {
-        // try next
-      }
-    }
-
-    if (!deletedAny && constraintOrRlsError) {
-      return { success: false, error: constraintOrRlsError }
-    }
-
-    if (!deletedAny) {
-      // PostgREST returns 0 rows with error=null when RLS blocks DELETE on a visible row
-      const checkField = matchField && matchField !== '_docId' ? matchField : 'id'
-      try {
-        const { data: stillThere } = await supabase
-          .from(tableName)
-          .select('*')
-          .eq(checkField, matchValue)
-          .limit(1)
-        if (stillThere && stillThere.length > 0) {
-          return {
-            success: false,
-            error: `Delete blocked by Supabase RLS policy on "${tableName}". Run the DELETE policy in Supabase SQL Editor.`,
-          }
-        }
-      } catch {
-        // ignore check failure if column doesn't exist
-      }
-    }
-
-    return { success: true }
+    return { success: true, deleted: deletedAny }
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Delete failed' }
+    return { success: false, deleted: false, error: err?.message || 'Delete failed' }
   }
 }
 
@@ -1355,7 +1400,7 @@ export async function fetchCollectionData<T = any>(collectionName: string): Prom
     const supaData = await fetchSupabaseTable<T>(collectionName)
     if (supaData && Array.isArray(supaData)) {
       const unpacked = supaData.map(unpackRow) as T[]
-      if (typeof window !== 'undefined' && window.localStorage && unpacked.length > 0) {
+      if (typeof window !== 'undefined' && window.localStorage) {
         try {
           localStorage.setItem(`sjes_table_${collectionName}`, JSON.stringify(unpacked))
         } catch {}
@@ -1809,27 +1854,83 @@ export async function deleteDocument(
   primaryKeyField?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const primaryRes = await deleteSupabaseRecord(
-      collectionName,
-      primaryKeyField || 'id',
-      docId
-    )
-    if (!primaryRes.success && primaryRes.error) {
-      return primaryRes
-    }
-    if (additionalInfo && !primaryKeyField) {
-      const pk =
-        additionalInfo.emp_code ||
-        additionalInfo.admission_no ||
-        additionalInfo.department_code ||
-        additionalInfo.vendor_code ||
-        additionalInfo.code ||
-        additionalInfo.student_id ||
-        additionalInfo.emp_id ||
-        additionalInfo.department_id
-      if (pk) {
-        await deleteSupabaseRecord(collectionName, 'code', pk)
+    const attempts: Array<{ field: string; value: any }> = []
+    const pushAttempt = (field: string, value: any) => {
+      const s = String(value || '').trim()
+      if (!field || field === '_docId' || !s) return
+      if (!attempts.some((a) => a.field === field && String(a.value) === s)) {
+        attempts.push({ field, value: s })
       }
+    }
+
+    if (primaryKeyField && primaryKeyField !== '_docId') {
+      pushAttempt(primaryKeyField, docId)
+      if (additionalInfo?.[primaryKeyField]) {
+        pushAttempt(primaryKeyField, additionalInfo[primaryKeyField])
+      }
+    }
+
+    if (additionalInfo) {
+      const candidateKeys = [
+        'vendor_id',
+        'vendor_code',
+        'student_id',
+        'admission_no',
+        'emp_id',
+        'emp_code',
+        'department_id',
+        'department_code',
+        'class_id',
+        'subject_id',
+        'fee_struct_id',
+        'fee_id',
+        'head_id',
+        'head_code',
+        'expense_id',
+        'income_id',
+        'slip_id',
+        'increment_id',
+        'leave_app_id',
+        'balance_id',
+        'ledger_id',
+        'letter_id',
+        'offer_id',
+        'card_id',
+        'attendance_id',
+        'doc_id',
+        'asset_id',
+        'item_id',
+        'assignment_id',
+        'notice_id',
+        'user_id',
+        'id',
+        'code',
+      ]
+      for (const k of candidateKeys) {
+        if (additionalInfo[k]) pushAttempt(k, additionalInfo[k])
+      }
+    }
+
+    pushAttempt(primaryKeyField || 'id', docId)
+
+    let lastError: string | undefined
+    for (const att of attempts) {
+      const res = await deleteSupabaseRecord(collectionName, att.field, att.value)
+      if (!res.success) {
+        lastError = res.error || lastError
+        // Immediately surface FK/RLS blockers
+        if (res.error && /foreign key|violates|row-level security|blocked by Supabase/i.test(res.error)) {
+          return { success: false, error: res.error }
+        }
+        continue
+      }
+      if (res.deleted) {
+        return { success: true }
+      }
+    }
+
+    if (lastError) {
+      return { success: false, error: lastError }
     }
     return { success: true }
   } catch (err: any) {

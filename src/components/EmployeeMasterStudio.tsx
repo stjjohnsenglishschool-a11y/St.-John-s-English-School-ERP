@@ -745,7 +745,10 @@ export default function EmployeeMasterStudio({
     if (!confirm(`Delete employee record for ${emp.first_name} ${emp.last_name}?`)) return
 
     try {
-      await deleteDocument('employee_master', eId, emp)
+      const delRes = await deleteDocument('employee_master', eId, emp, emp.emp_id ? 'emp_id' : 'emp_code')
+      if (!delRes.success) {
+        throw new Error(delRes.error || 'Failed to delete employee from Supabase')
+      }
       await logActivity({
         action: `Deleted employee: ${emp.first_name} ${emp.last_name} (${emp.emp_code})`,
         module: 'employee_master',

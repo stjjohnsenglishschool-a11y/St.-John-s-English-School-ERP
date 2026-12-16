@@ -328,7 +328,15 @@ export default function DepartmentMasterStudio({
     try {
       const docId = (dept as any)._docId || dept.department_id || dept.department_code;
       if (docId) {
-        await deleteDocument("department_master", docId, dept);
+        const delRes = await deleteDocument(
+          "department_master",
+          docId,
+          dept,
+          dept.department_id ? "department_id" : "department_code"
+        );
+        if (!delRes.success) {
+          throw new Error(delRes.error || "Failed to delete department from Supabase");
+        }
       }
       const updated = departments.filter((d) => 
         (!dept.department_id || d.department_id !== dept.department_id) && 

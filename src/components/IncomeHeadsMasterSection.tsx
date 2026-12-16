@@ -314,18 +314,27 @@ export default function IncomeHeadsMasterSection({
       return;
     }
 
-    const updated = heads.filter(
-      (h) => h.head_id !== item.head_id && h.head_code !== item.head_code
-    );
-    syncLocal(updated);
-
     try {
-      if (item.head_id) {
-        await deleteDocument("income_head_master", item.head_id);
+      const targetId = item.head_id || item.head_code;
+      if (targetId) {
+        const delRes = await deleteDocument(
+          "income_head_master",
+          targetId,
+          item,
+          item.head_id ? "head_id" : "head_code"
+        );
+        if (!delRes.success) {
+          setToast(delRes.error || `Failed to delete "${item.head_name}" from Supabase.`);
+          return;
+        }
       }
+      const updated = heads.filter(
+        (h) => h.head_id !== item.head_id && h.head_code !== item.head_code
+      );
+      syncLocal(updated);
       setToast(`Deleted "${item.head_name}".`);
-    } catch {
-      setToast(`Removed "${item.head_name}" locally.`);
+    } catch (err: any) {
+      setToast(err?.message || `Failed to delete "${item.head_name}".`);
     }
   };
 

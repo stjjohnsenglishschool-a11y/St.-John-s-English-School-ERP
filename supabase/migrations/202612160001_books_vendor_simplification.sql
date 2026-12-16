@@ -4,13 +4,37 @@
 -- audit logging, summary views, atomic RPCs, indexes, and RLS policies.
 
 -- ============================================================================
--- 1. ENHANCE book_vendors & SYNC EXISTING vendor_master WITHOUT DUPLICATES
+-- 1. CREATE / ENHANCE book_vendors & SYNC EXISTING vendor_master WITHOUT DUPLICATES
 -- ============================================================================
+CREATE TABLE IF NOT EXISTS public.book_vendors (
+  vendor_id TEXT PRIMARY KEY DEFAULT (gen_random_uuid()::text),
+  vendor_code VARCHAR(40) NOT NULL DEFAULT '',
+  vendor_name VARCHAR(200) NOT NULL,
+  legal_name VARCHAR(200),
+  vendor_type VARCHAR(60) DEFAULT 'Distributor',
+  contact_person VARCHAR(150),
+  mobile VARCHAR(30),
+  whatsapp VARCHAR(30),
+  email VARCHAR(150),
+  gstin VARCHAR(30),
+  pan VARCHAR(20),
+  bank_name VARCHAR(150),
+  account_number VARCHAR(60),
+  ifsc_code VARCHAR(30),
+  upi_id VARCHAR(100),
+  default_discount_pct NUMERIC(6, 2) DEFAULT 0.00,
+  credit_period_days INT DEFAULT 45,
+  address TEXT,
+  remarks TEXT,
+  status VARCHAR(30) DEFAULT 'Active',
+  is_active BOOLEAN DEFAULT TRUE,
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 ALTER TABLE public.book_vendors ALTER COLUMN vendor_id SET DEFAULT (gen_random_uuid()::text);
 ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS remarks TEXT;
 ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
-
--- Add missing default_discount_pct safely if older table lacked it
 ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS default_discount_pct NUMERIC(6, 2) DEFAULT 0.00;
 ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS gstin VARCHAR(30);
 ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS bank_name VARCHAR(150);
@@ -23,40 +47,83 @@ ALTER TABLE public.book_vendors ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAU
 CREATE UNIQUE INDEX IF NOT EXISTS book_vendors_name_ci_idx
   ON public.book_vendors (LOWER(TRIM(vendor_name)));
 
--- Sync non-duplicate vendors from school vendor_master into book_vendors
-INSERT INTO public.book_vendors (
-  vendor_id, vendor_code, vendor_name, vendor_type, contact_person,
-  mobile, whatsapp, email, address, default_discount_pct,
-  credit_period_days, status, is_active, created_at, updated_at
-)
-SELECT
-  vm.vendor_id::text,
-  COALESCE(NULLIF(TRIM(vm.vendor_code), ''), 'BV-' || SUBSTRING(vm.vendor_id::text, 1, 6)),
-  TRIM(vm.vendor_name),
-  COALESCE(NULLIF(TRIM(vm.vendor_type), ''), 'Distributor'),
-  COALESCE(vm.contact_person, ''),
-  COALESCE(vm.phone_primary, ''),
-  COALESCE(vm.whatsapp_number, ''),
-  COALESCE(vm.email, ''),
-  COALESCE(vm.address, ''),
-  0.00,
-  45,
-  CASE WHEN COALESCE(vm.is_active, TRUE) THEN 'Active' ELSE 'Inactive' END,
-  COALESCE(vm.is_active, TRUE),
-  COALESCE(vm.created_at, NOW()),
-  NOW()
-FROM public.vendor_master vm
-WHERE TRIM(COALESCE(vm.vendor_name, '')) <> ''
-  AND NOT EXISTS (
-    SELECT 1
-    FROM public.book_vendors bv
-    WHERE LOWER(TRIM(bv.vendor_name)) = LOWER(TRIM(vm.vendor_name))
-       OR bv.vendor_id = vm.vendor_id::text
-  );
+-- Sync non-duplicate vendors from school vendor_master into book_vendors (if vendor_master exists)
+DO $$ BEGIN
+  IF to_regclass('public.vendor_master') IS NOT NULL THEN
+    INSERT INTO public.book_vendors (
+      vendor_id, vendor_code, vendor_name, vendor_type, contact_person,
+      mobile, whatsapp, email, address, default_discount_pct,
+      credit_period_days, status, is_active, created_at, updated_at
+    )
+    SELECT
+      vm.vendor_id::text,
+      COALESCE(NULLIF(TRIM(vm.vendor_code), ''), 'BV-' || SUBSTRING(vm.vendor_id::text, 1, 6)),
+      TRIM(vm.vendor_name),
+      COALESCE(NULLIF(TRIM(vm.vendor_type), ''), 'Distributor'),
+      COALESCE(vm.contact_person, ''),
+      COALESCE(vm.phone_primary, ''),
+      COALESCE(vm.whatsapp_number, ''),
+      COALESCE(vm.email, ''),
+      COALESCE(vm.address, ''),
+      0.00,
+      45,
+      CASE WHEN COALESCE(vm.is_active, TRUE) THEN 'Active' ELSE 'Inactive' END,
+      COALESCE(vm.is_active, TRUE),
+      COALESCE(vm.created_at, NOW()),
+      NOW()
+    FROM public.vendor_master vm
+    WHERE TRIM(COALESCE(vm.vendor_name, '')) <> ''
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.book_vendors bv
+        WHERE LOWER(TRIM(bv.vendor_name)) = LOWER(TRIM(vm.vendor_name))
+           OR bv.vendor_id = vm.vendor_id::text
+      );
+  END IF;
+END $$;
 
 -- ============================================================================
--- 2. ENHANCE book_purchase_bills (DIRECT BILL ENTRY + MANUAL NET OVERRIDE)
+-- 2. CREATE / ENHANCE book_purchase_bills (DIRECT BILL ENTRY + MANUAL NET OVERRIDE)
 -- ============================================================================
+CREATE TABLE IF NOT EXISTS public.book_purchase_bills (
+  bill_id TEXT PRIMARY KEY DEFAULT (gen_random_uuid()::text),
+  internal_bill_no VARCHAR(60) NOT NULL DEFAULT ('SB-' || TO_CHAR(NOW(), 'YYYYMMDDHH24MISS')),
+  vendor_bill_no VARCHAR(80) NOT NULL,
+  bill_date DATE NOT NULL,
+  due_date DATE,
+  academic_year VARCHAR(20) DEFAULT '2026-27',
+  vendor_id TEXT REFERENCES public.book_vendors(vendor_id) ON DELETE RESTRICT,
+  vendor_name VARCHAR(200),
+  agreement_id TEXT,
+  po_id TEXT,
+  po_no VARCHAR(60),
+  grn_id TEXT,
+  grn_no VARCHAR(60),
+  items JSONB DEFAULT '[]'::jsonb,
+  gross_amount NUMERIC(14, 2) DEFAULT 0.00,
+  discount_percentage NUMERIC(6, 2) NOT NULL DEFAULT 0.00,
+  discount_amount NUMERIC(14, 2) DEFAULT 0.00,
+  tax_amount NUMERIC(14, 2) DEFAULT 0.00,
+  net_bill_amount NUMERIC(14, 2) DEFAULT 0.00,
+  manual_net_override BOOLEAN NOT NULL DEFAULT FALSE,
+  manual_net_amount NUMERIC(14, 2),
+  override_reason TEXT,
+  override_by VARCHAR(150),
+  override_at TIMESTAMPTZ,
+  paid_amount NUMERIC(14, 2) DEFAULT 0.00,
+  credit_adjusted_amount NUMERIC(14, 2) DEFAULT 0.00,
+  outstanding_amount NUMERIC(14, 2) DEFAULT 0.00,
+  verification_status VARCHAR(30) DEFAULT 'Matched',
+  payment_status VARCHAR(30) DEFAULT 'Unpaid',
+  status VARCHAR(30) DEFAULT 'Posted',
+  bill_attachment_url TEXT,
+  remarks TEXT,
+  record_status VARCHAR(30) NOT NULL DEFAULT 'Active',
+  created_by VARCHAR(150),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 ALTER TABLE public.book_purchase_bills ALTER COLUMN bill_id SET DEFAULT (gen_random_uuid()::text);
 ALTER TABLE public.book_purchase_bills ALTER COLUMN internal_bill_no SET DEFAULT ('SB-' || TO_CHAR(NOW(), 'YYYYMMDDHH24MISS'));
 ALTER TABLE public.book_purchase_bills ADD COLUMN IF NOT EXISTS discount_percentage NUMERIC(6, 2) NOT NULL DEFAULT 0.00;
@@ -197,86 +264,90 @@ CREATE INDEX IF NOT EXISTS book_vendor_audit_logs_entity_idx
   ON public.book_vendor_audit_logs (entity_type, entity_id, created_at DESC);
 
 -- ============================================================================
--- 4. NON-DESTRUCTIVE DATA MIGRATION FROM LEGACY book_* TABLES
+-- 4. NON-DESTRUCTIVE DATA MIGRATION FROM LEGACY book_* TABLES (IF PRESENT)
 -- ============================================================================
 
--- Migrate existing bill-allocated payments from book_payments -> book_bill_payments
-INSERT INTO public.book_bill_payments (
-  payment_id, bill_id, vendor_id, academic_year, installment_no,
-  payment_date, payment_amount, payment_mode, bank_name, reference_no,
-  remarks, status, reversed_at, reverse_reason, created_at
-)
-SELECT
-  bp.payment_id || '_' || ROW_NUMBER() OVER (PARTITION BY bp.payment_id ORDER BY (alloc->>'bill_id'))::text,
-  alloc->>'bill_id',
-  bp.vendor_id,
-  COALESCE(bp.academic_year, '2026-27'),
-  ROW_NUMBER() OVER (PARTITION BY alloc->>'bill_id' ORDER BY bp.payment_date, bp.created_at, bp.payment_id),
-  bp.payment_date,
-  GREATEST(0.01, ROUND(COALESCE((alloc->>'allocated_amount')::numeric, bp.paid_amount, 0), 2)),
-  CASE
-    WHEN bp.payment_mode IN ('Cash', 'UPI', 'NEFT', 'RTGS', 'IMPS', 'Cheque', 'Bank Transfer', 'Other')
-      THEN bp.payment_mode
-    ELSE 'Other'
-  END,
-  NULL,
-  bp.reference_no,
-  COALESCE(bp.remarks, 'Migrated from voucher ' || bp.voucher_no),
-  CASE WHEN bp.status = 'Reversed' THEN 'Reversed' ELSE 'Completed' END,
-  bp.reversed_at,
-  bp.reverse_reason,
-  COALESCE(bp.created_at, NOW())
-FROM public.book_payments bp
-CROSS JOIN LATERAL jsonb_array_elements(
-  CASE WHEN jsonb_typeof(bp.allocations) = 'array' AND jsonb_array_length(bp.allocations) > 0
-       THEN bp.allocations ELSE '[]'::jsonb END
-) AS alloc
-WHERE EXISTS (SELECT 1 FROM public.book_purchase_bills b WHERE b.bill_id = alloc->>'bill_id')
-  AND EXISTS (SELECT 1 FROM public.book_vendors v WHERE v.vendor_id = bp.vendor_id)
-  AND ROUND(COALESCE((alloc->>'allocated_amount')::numeric, 0), 2) > 0
-  AND NOT EXISTS (
-    SELECT 1 FROM public.book_bill_payments p
-    WHERE p.payment_id LIKE bp.payment_id || '%'
-  );
+DO $$ BEGIN
+  IF to_regclass('public.book_payments') IS NOT NULL THEN
+    INSERT INTO public.book_bill_payments (
+      payment_id, bill_id, vendor_id, academic_year, installment_no,
+      payment_date, payment_amount, payment_mode, bank_name, reference_no,
+      remarks, status, reversed_at, reverse_reason, created_at
+    )
+    SELECT
+      bp.payment_id || '_' || ROW_NUMBER() OVER (PARTITION BY bp.payment_id ORDER BY (alloc->>'bill_id'))::text,
+      alloc->>'bill_id',
+      bp.vendor_id,
+      COALESCE(bp.academic_year, '2026-27'),
+      ROW_NUMBER() OVER (PARTITION BY alloc->>'bill_id' ORDER BY bp.payment_date, bp.created_at, bp.payment_id),
+      bp.payment_date,
+      GREATEST(0.01, ROUND(COALESCE((alloc->>'allocated_amount')::numeric, bp.paid_amount, 0), 2)),
+      CASE
+        WHEN bp.payment_mode IN ('Cash', 'UPI', 'NEFT', 'RTGS', 'IMPS', 'Cheque', 'Bank Transfer', 'Other')
+          THEN bp.payment_mode
+        ELSE 'Other'
+      END,
+      NULL,
+      bp.reference_no,
+      COALESCE(bp.remarks, 'Migrated from voucher ' || bp.voucher_no),
+      CASE WHEN bp.status = 'Reversed' THEN 'Reversed' ELSE 'Completed' END,
+      bp.reversed_at,
+      bp.reverse_reason,
+      COALESCE(bp.created_at, NOW())
+    FROM public.book_payments bp
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE WHEN jsonb_typeof(bp.allocations) = 'array' AND jsonb_array_length(bp.allocations) > 0
+           THEN bp.allocations ELSE '[]'::jsonb END
+    ) AS alloc
+    WHERE EXISTS (SELECT 1 FROM public.book_purchase_bills b WHERE b.bill_id = alloc->>'bill_id')
+      AND EXISTS (SELECT 1 FROM public.book_vendors v WHERE v.vendor_id = bp.vendor_id)
+      AND ROUND(COALESCE((alloc->>'allocated_amount')::numeric, 0), 2) > 0
+      AND NOT EXISTS (
+        SELECT 1 FROM public.book_bill_payments p
+        WHERE p.payment_id LIKE bp.payment_id || '%'
+      );
+  END IF;
 
--- Migrate existing bill-linked returns from book_purchase_returns -> book_bill_returns
-INSERT INTO public.book_bill_returns (
-  return_id, bill_id, vendor_id, academic_year, return_date,
-  return_quantity, gross_return_amount, return_discount_percentage,
-  return_credit_amount, credit_note_number, return_reason,
-  approval_status, remarks, created_at
-)
-SELECT
-  bpr.return_id,
-  COALESCE(
-    (SELECT item->>'original_bill_id' FROM jsonb_array_elements(COALESCE(bpr.items, '[]'::jsonb)) item
-     WHERE EXISTS (SELECT 1 FROM public.book_purchase_bills b WHERE b.bill_id = item->>'original_bill_id')
-     LIMIT 1),
-    (SELECT b.bill_id FROM public.book_purchase_bills b WHERE b.vendor_id = bpr.vendor_id ORDER BY b.bill_date DESC LIMIT 1)
-  ) AS bill_id,
-  bpr.vendor_id,
-  COALESCE(bpr.academic_year, '2026-27'),
-  bpr.return_date,
-  GREATEST(0, COALESCE(bpr.total_return_qty, 0)),
-  ROUND(COALESCE(bpr.gross_return_amount, 0), 2),
-  0.00,
-  ROUND(CASE
-    WHEN bpr.vendor_acceptance_status = 'Accepted' THEN COALESCE(bpr.approved_credit_amount, bpr.net_return_amount, 0)
-    ELSE COALESCE(bpr.net_return_amount, 0)
-  END, 2),
-  bpr.return_no,
-  bpr.return_category,
-  CASE
-    WHEN bpr.vendor_acceptance_status = 'Accepted' THEN 'Approved'
-    WHEN bpr.vendor_acceptance_status = 'Disputed' THEN 'Rejected'
-    ELSE 'Pending'
-  END,
-  bpr.remarks,
-  COALESCE(bpr.created_at, NOW())
-FROM public.book_purchase_returns bpr
-WHERE EXISTS (SELECT 1 FROM public.book_vendors v WHERE v.vendor_id = bpr.vendor_id)
-  AND EXISTS (SELECT 1 FROM public.book_purchase_bills b WHERE b.vendor_id = bpr.vendor_id)
-  AND NOT EXISTS (SELECT 1 FROM public.book_bill_returns r WHERE r.return_id = bpr.return_id);
+  IF to_regclass('public.book_purchase_returns') IS NOT NULL THEN
+    INSERT INTO public.book_bill_returns (
+      return_id, bill_id, vendor_id, academic_year, return_date,
+      return_quantity, gross_return_amount, return_discount_percentage,
+      return_credit_amount, credit_note_number, return_reason,
+      approval_status, remarks, created_at
+    )
+    SELECT
+      bpr.return_id,
+      COALESCE(
+        (SELECT item->>'original_bill_id' FROM jsonb_array_elements(COALESCE(bpr.items, '[]'::jsonb)) item
+         WHERE EXISTS (SELECT 1 FROM public.book_purchase_bills b WHERE b.bill_id = item->>'original_bill_id')
+         LIMIT 1),
+        (SELECT b.bill_id FROM public.book_purchase_bills b WHERE b.vendor_id = bpr.vendor_id ORDER BY b.bill_date DESC LIMIT 1)
+      ) AS bill_id,
+      bpr.vendor_id,
+      COALESCE(bpr.academic_year, '2026-27'),
+      bpr.return_date,
+      GREATEST(0, COALESCE(bpr.total_return_qty, 0)),
+      ROUND(COALESCE(bpr.gross_return_amount, 0), 2),
+      0.00,
+      ROUND(CASE
+        WHEN bpr.vendor_acceptance_status = 'Accepted' THEN COALESCE(bpr.approved_credit_amount, bpr.net_return_amount, 0)
+        ELSE COALESCE(bpr.net_return_amount, 0)
+      END, 2),
+      bpr.return_no,
+      bpr.return_category,
+      CASE
+        WHEN bpr.vendor_acceptance_status = 'Accepted' THEN 'Approved'
+        WHEN bpr.vendor_acceptance_status = 'Disputed' THEN 'Rejected'
+        ELSE 'Pending'
+      END,
+      bpr.remarks,
+      COALESCE(bpr.created_at, NOW())
+    FROM public.book_purchase_returns bpr
+    WHERE EXISTS (SELECT 1 FROM public.book_vendors v WHERE v.vendor_id = bpr.vendor_id)
+      AND EXISTS (SELECT 1 FROM public.book_purchase_bills b WHERE b.vendor_id = bpr.vendor_id)
+      AND NOT EXISTS (SELECT 1 FROM public.book_bill_returns r WHERE r.return_id = bpr.return_id);
+  END IF;
+END $$;
 
 -- ============================================================================
 -- 5. REPORTING & SUMMARY VIEWS (EXACT 2-DECIMAL ARITHMETIC)
@@ -795,6 +866,8 @@ DO $$
 DECLARE
   tbl TEXT;
   new_tables TEXT[] := ARRAY[
+    'book_vendors',
+    'book_purchase_bills',
     'book_bill_payments',
     'book_bill_returns',
     'book_vendor_credit_adjustments',

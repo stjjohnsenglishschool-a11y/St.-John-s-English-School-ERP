@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRightLeft,
   BookOpen,
+  CloudUpload,
   Copy,
   Database,
   FileSpreadsheet,
@@ -15,6 +16,7 @@ import {
   BooksVendorState,
   EMPTY_BOOKS_VENDOR_STATE,
   loadAllBooksVendorData,
+  pushLocalBooksVendorToSupabase,
 } from '../../lib/booksVendorDb';
 import { computeAllBillSummaries } from '../../lib/booksVendorEngine';
 import { SUPABASE_BOOKS_VENDOR_SQL } from '../../lib/booksVendorSql';
@@ -78,6 +80,8 @@ export default function BooksVendorStudio({
   const [quickAddSignal, setQuickAddSignal] = useState<number>(0);
   const [printDoc, setPrintDoc] = useState<PrintDocPayload | null>(null);
   const [dismissSqlNotice, setDismissSqlNotice] = useState(false);
+  const [sqlModalOpen, setSqlModalOpen] = useState(false);
+  const [syncingCloud, setSyncingCloud] = useState(false);
 
   const sessionUser = useMemo(() => resolveCurrentSessionUser(currentUser), [currentUser]);
   const currentUserName =
@@ -97,7 +101,15 @@ export default function BooksVendorStudio({
     async (showToast = false) => {
       setLoading(true);
       try {
-        const bvData = await loadAllBooksVendorData();
+        let bvData = await loadAllBooksVendorData();
+        // If schema is now ready and locally saved / recovered records exist that are not yet in Supabase, push them automatically
+        if (bvData.schemaReady && bvData.pendingSyncCount > 0) {
+          const pushRes = await pushLocalBooksVendorToSupabase(bvData);
+          if (pushRes.syncedCount > 0 && pushRes.errors.length === 0) {
+            bvData = await loadAllBooksVendorData();
+            setToast(`Synced ${pushRes.syncedCount} local record(s) to Supabase.`);
+          }
+        }
         setState(bvData);
         if (showToast) {
           setToast('Books Vendor data synchronized.');
@@ -114,6 +126,21 @@ export default function BooksVendorStudio({
   useEffect(() => {
     void loadAll(false);
   }, [loadAll]);
+
+  const handleManualPushToSupabase = async () => {
+    setSyncingCloud(true);
+    try {
+      const res = await pushLocalBooksVendorToSupabase(state);
+      if (res.errors.length > 0) {
+        setToast(`Partial sync (${res.syncedCount} pushed): ${res.errors[0]}`);
+      } else {
+        setToast(`Successfully synced ${res.syncedCount} local record(s) to Supabase.`);
+      }
+      await loadAll(false);
+    } finally {
+      setSyncingCloud(false);
+    }
+  };
 
   const billSummaries = useMemo(
     () =>
@@ -201,16 +228,17 @@ export default function BooksVendorStudio({
           <div className="flex items-center gap-2">
             <Database className="h-4 w-4 shrink-0 text-amber-700" />
             <div>
-              <strong>Supabase Schema Update Recommended:</strong> Pending tables/views (
-              <span className="font-mono">{state.missingObjects.slice(0, 4).join(', ')}</span>
-              {state.missingObjects.length > 4 ? ` +${state.missingObjects.length - 4} more` : ''}). Run{' '}
-              <span className="font-mono font-semibold">
-                supabase/migrations/202612160001_books_vendor_simplification.sql
-              </span>{' '}
-              in Supabase SQL Editor for full cloud sync.
+              <strong>Supabase Tables Not Created Yet:</strong> Your browser-saved entries are preserved locally, and will sync to Supabase once you run the standalone setup SQL in Supabase SQL Editor.
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSqlModalOpen(true)}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+            >
+              View SQL
+            </button>
             <button
               type="button"
               onClick={() => void handleCopyMigrationSql()}
@@ -227,6 +255,27 @@ export default function BooksVendorStudio({
               <X className="h-4 w-4" />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Local-to-Supabase Sync Prompt when schema is ready & unpushed local records exist */}
+      {state.schemaReady && state.pendingSyncCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-950">
+          <div className="flex items-center gap-2">
+            <CloudUpload className="h-4 w-4 shrink-0 text-blue-700" />
+            <div>
+              <strong>{state.pendingSyncCount} local record(s) ready to upload</strong> to your Supabase database.
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={syncingCloud}
+            onClick={() => void handleManualPushToSupabase()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b213d] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#143763] disabled:opacity-50"
+          >
+            <CloudUpload className="h-3.5 w-3.5" />
+            {syncingCloud ? 'Syncing...' : 'Sync Local Data to Supabase'}
+          </button>
         </div>
       )}
 
@@ -339,6 +388,45 @@ export default function BooksVendorStudio({
 
       {/* Printable Statements / Vouchers Modal */}
       <BooksVendorPrintModal doc={printDoc} onClose={() => setPrintDoc(null)} />
+
+      {/* Standalone Supabase SQL Viewer Modal */}
+      {sqlModalOpen && (
+        <div
+          className="fixed inset-0 z-[135] flex items-center justify-center bg-slate-950/65 p-4"
+          onClick={() => setSqlModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-xl border border-slate-200 bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Supabase Books Vendor Standalone SQL
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Copy and run in Supabase Dashboard → SQL Editor, then click Sync above.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyMigrationSql()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0b213d] px-3 py-1.5 text-xs font-bold text-white"
+                >
+                  <Copy className="h-3.5 w-3.5" /> Copy Full SQL
+                </button>
+                <button type="button" onClick={() => setSqlModalOpen(false)}>
+                  <X className="h-4 w-4 text-slate-500" />
+                </button>
+              </div>
+            </div>
+            <pre className="flex-1 overflow-auto bg-slate-950 p-4 font-mono text-[11px] text-emerald-300">
+              {SUPABASE_BOOKS_VENDOR_SQL}
+            </pre>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

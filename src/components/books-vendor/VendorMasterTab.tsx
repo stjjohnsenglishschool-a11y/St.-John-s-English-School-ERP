@@ -13,11 +13,11 @@ import {
 import {
   BooksVendorState,
   appendAuditLog,
+  deleteVendorRecord,
   generateUuid,
   saveVendorRecord,
   syncSchoolVendorMaster,
 } from '../../lib/booksVendorDb';
-import { supabase } from '../../lib/supabase';
 import { formatINR } from '../../lib/booksVendorEngine';
 import { BookVendor, BookVendorType, ComputedBillSummary } from '../../lib/booksVendorTypes';
 
@@ -57,6 +57,8 @@ export default function VendorMasterTab({
 
   const [editModal, setEditModal] = useState<BookVendor | null>(null);
   const [viewVendor, setViewVendor] = useState<BookVendor | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BookVendor | null>(null);
+  const [deletingVendor, setDeletingVendor] = useState(false);
 
   const vendorStatsMap = useMemo(() => {
     const map = new Map<string, { bills: number; netPurchase: number; due: number }>();
@@ -205,37 +207,33 @@ export default function VendorMasterTab({
     setToast(`${updated.vendor_name} marked as ${updated.status}.`);
   };
 
-  const handleDeleteVendor = async (v: BookVendor) => {
-    const hasBills = state.bills.some((b) => b.vendor_id === v.vendor_id);
-    const hasPays = state.payments.some((p) => p.vendor_id === v.vendor_id);
-    const hasRets = state.returns.some((r) => r.vendor_id === v.vendor_id);
-
-    if (hasBills || hasPays || hasRets) {
-      setToast(
-        `Cannot delete "${v.vendor_name}" because financial records exist. Use Deactivate instead.`
-      );
-      return;
-    }
-
-    const nextList = state.vendors.filter((item) => item.vendor_id !== v.vendor_id);
+  const handleConfirmDeleteVendor = async () => {
+    if (!deleteTarget) return;
+    setDeletingVendor(true);
     try {
-      await supabase.from('book_vendors').delete().eq('vendor_id', v.vendor_id);
-    } catch {
-      // ignore if offline
+      const res = await deleteVendorRecord(deleteTarget, state);
+      if (!res.ok || !res.list) {
+        setToast(res.error || `Could not delete vendor "${deleteTarget.vendor_name}".`);
+        return;
+      }
+
+      const logs = await appendAuditLog(
+        {
+          entity_type: 'vendor',
+          entity_id: deleteTarget.vendor_id,
+          action: 'DELETE_VENDOR',
+          performed_by: currentUserName,
+          performed_role: currentUserRole,
+          old_values: deleteTarget as any,
+        },
+        state.auditLogs
+      );
+      setState((prev) => ({ ...prev, vendors: res.list!, auditLogs: logs }));
+      setToast(`Deleted vendor ${deleteTarget.vendor_name} from Supabase and local register.`);
+      setDeleteTarget(null);
+    } finally {
+      setDeletingVendor(false);
     }
-    const logs = await appendAuditLog(
-      {
-        entity_type: 'vendor',
-        entity_id: v.vendor_id,
-        action: 'DELETE_VENDOR',
-        performed_by: currentUserName,
-        performed_role: currentUserRole,
-        old_values: v as any,
-      },
-      state.auditLogs
-    );
-    setState((prev) => ({ ...prev, vendors: nextList, auditLogs: logs }));
-    setToast(`Deleted vendor ${v.vendor_name}.`);
   };
 
   return (
@@ -410,7 +408,7 @@ export default function VendorMasterTab({
                               {st.bills === 0 && (
                                 <button
                                   type="button"
-                                  onClick={() => void handleDeleteVendor(v)}
+                                  onClick={() => setDeleteTarget(v)}
                                   className="rounded-md border border-slate-200 p-1 text-rose-600 hover:bg-rose-50"
                                   title="Delete Vendor (only allowed if no transactions)"
                                 >
@@ -716,6 +714,41 @@ export default function VendorMasterTab({
                 className="rounded-lg border border-slate-300 px-4 py-1.5 text-xs font-semibold text-slate-700"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Delete Vendor Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => !deletingVendor && setDeleteTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-xs shadow-2xl"
+          >
+            <h3 className="text-sm font-bold text-rose-700">Delete Vendor Permanently?</h3>
+            <p className="mt-1.5 text-slate-600">
+              This will permanently remove <strong>{deleteTarget.vendor_name}</strong> ({deleteTarget.vendor_code}) from Supabase and this register.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingVendor}
+                onClick={() => setDeleteTarget(null)}
+                className="rounded-lg border border-slate-300 px-3.5 py-1.5 font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingVendor}
+                onClick={() => void handleConfirmDeleteVendor()}
+                className="rounded-lg bg-rose-600 px-4 py-1.5 font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {deletingVendor ? 'Deleting...' : 'Delete Permanently'}
               </button>
             </div>
           </div>
