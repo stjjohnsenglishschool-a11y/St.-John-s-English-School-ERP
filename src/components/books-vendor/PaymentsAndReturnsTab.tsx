@@ -64,6 +64,7 @@ export default function PaymentsAndReturnsTab({
   onPrint,
   setToast,
 }: PaymentsAndReturnsTabProps) {
+  const isOther = state.moduleKey === 'other_vendor';
   const [subView, setSubView] = useState<'payments' | 'returns' | 'credit'>('payments');
   const [vendorFilter, setVendorFilter] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
@@ -153,18 +154,29 @@ export default function PaymentsAndReturnsTab({
     );
   }, [billSummaries, selectedSourceCreditBill]);
 
+  const pickerBills = useMemo(() => {
+    if (pickBillModalType === 'payment') {
+      return sessionBills.filter((b) => toPaise(b.due_amount) > 0);
+    }
+    return sessionBills;
+  }, [pickBillModalType, sessionBills]);
+
   const handleOpenPicker = (type: 'payment' | 'return') => {
-    const first =
+    const candidates =
       type === 'payment'
-        ? sessionBills.find((b) => b.due_amount > 0) || sessionBills[0]
-        : sessionBills[0];
-    setChosenBillId(first?.bill_id || '');
+        ? sessionBills.filter((b) => toPaise(b.due_amount) > 0)
+        : sessionBills;
+    setChosenBillId(candidates[0]?.bill_id || '');
     setPickBillModalType(type);
   };
 
   const handleConfirmBillPick = () => {
     if (!chosenBillId) {
-      setToast('Select a Purchase Bill first.');
+      setToast(
+        pickBillModalType === 'payment'
+          ? 'No unpaid or partial purchase bill selected.'
+          : 'Select a Purchase Bill first.'
+      );
       return;
     }
     if (pickBillModalType === 'payment') {
@@ -192,12 +204,17 @@ export default function PaymentsAndReturnsTab({
       reverse_reason: reverseReason.trim(),
     };
 
-    const res = await saveBillPaymentRecord(updated, state.payments, {
-      bills: state.bills,
-      vendors: state.vendors,
-      returns: state.returns,
-      creditAdjustments: state.creditAdjustments,
-    });
+    const res = await saveBillPaymentRecord(
+      updated,
+      state.payments,
+      {
+        bills: state.bills,
+        vendors: state.vendors,
+        returns: state.returns,
+        creditAdjustments: state.creditAdjustments,
+      },
+      state.moduleKey
+    );
 
     const logs = await appendAuditLog(
       {
@@ -210,7 +227,8 @@ export default function PaymentsAndReturnsTab({
         old_values: { status: reverseTarget.status, payment_amount: reverseTarget.payment_amount },
         new_values: { status: 'Reversed', reverse_reason: reverseReason.trim() },
       },
-      state.auditLogs
+      state.auditLogs,
+      state.moduleKey
     );
 
     setState((prev) => ({
@@ -232,12 +250,17 @@ export default function PaymentsAndReturnsTab({
       approved_at: new Date().toISOString(),
     };
 
-    const res = await saveBillReturnRecord(updated, state.returns, {
-      bills: state.bills,
-      vendors: state.vendors,
-      payments: state.payments,
-      creditAdjustments: state.creditAdjustments,
-    });
+    const res = await saveBillReturnRecord(
+      updated,
+      state.returns,
+      {
+        bills: state.bills,
+        vendors: state.vendors,
+        payments: state.payments,
+        creditAdjustments: state.creditAdjustments,
+      },
+      state.moduleKey
+    );
 
     const logs = await appendAuditLog(
       {
@@ -249,7 +272,8 @@ export default function PaymentsAndReturnsTab({
         old_values: { approval_status: ret.approval_status },
         new_values: { approval_status: status },
       },
-      state.auditLogs
+      state.auditLogs,
+      state.moduleKey
     );
 
     setState((prev) => ({
@@ -258,7 +282,7 @@ export default function PaymentsAndReturnsTab({
       bills: res.bills,
       auditLogs: logs,
     }));
-    setToast(`Book Return marked as ${status}.`);
+    setToast(`${isOther ? 'Goods Return' : 'Book Return'} marked as ${status}.`);
   };
 
   const handleConfirmDeleteReturn = async () => {
@@ -267,7 +291,7 @@ export default function PaymentsAndReturnsTab({
     try {
       const res = await deleteBillReturnRecord(deleteReturnTarget, state);
       if (!res.ok || !res.returns) {
-        setToast(res.error || 'Failed to delete book return.');
+        setToast(res.error || `Failed to delete ${isOther ? 'goods return' : 'book return'}.`);
         return;
       }
       const logs = await appendAuditLog(
@@ -279,7 +303,8 @@ export default function PaymentsAndReturnsTab({
           performed_role: currentUserRole,
           old_values: deleteReturnTarget as any,
         },
-        state.auditLogs
+        state.auditLogs,
+        state.moduleKey
       );
       setState((prev) => ({
         ...prev,
@@ -287,7 +312,7 @@ export default function PaymentsAndReturnsTab({
         bills: res.bills ?? prev.bills,
         auditLogs: logs,
       }));
-      setToast('Book Return deleted and bill balance recalculated.');
+      setToast(`${isOther ? 'Goods Return' : 'Book Return'} deleted and bill balance recalculated.`);
       setDeleteReturnTarget(null);
     } finally {
       setDeletingReturn(false);
@@ -342,7 +367,8 @@ export default function PaymentsAndReturnsTab({
           vendors: state.vendors,
           payments: state.payments,
           returns: state.returns,
-        }
+        },
+        state.moduleKey
       );
 
       const logs = await appendAuditLog(
@@ -355,7 +381,8 @@ export default function PaymentsAndReturnsTab({
           reason: `Adjusted ${formatINR(amt, true)} from ${selectedSourceCreditBill.bill_number} to ${targetBill.bill_number}`,
           new_values: { source_bill_id: selectedSourceCreditBill.bill_id, target_bill_id: targetBill.bill_id, adjusted_amount: amt },
         },
-        state.auditLogs
+        state.auditLogs,
+        state.moduleKey
       );
 
       setState((prev) => ({
@@ -410,7 +437,7 @@ export default function PaymentsAndReturnsTab({
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Book Returns ({filteredReturns.length})
+            {isOther ? 'Goods Returns' : 'Book Returns'} ({filteredReturns.length})
           </button>
           <button
             type="button"
@@ -455,7 +482,7 @@ export default function PaymentsAndReturnsTab({
               onClick={() => handleOpenPicker('return')}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b213d] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#143763]"
             >
-              <Plus className="h-3.5 w-3.5" /> Add Book Return
+              <Plus className="h-3.5 w-3.5" /> {isOther ? 'Add Goods Return' : 'Add Book Return'}
             </button>
           )}
         </div>
@@ -631,7 +658,7 @@ export default function PaymentsAndReturnsTab({
               <option value="Rejected">Rejected</option>
             </select>
             <span className="text-[11px] text-slate-500">
-              Only <strong>Approved</strong> book returns reduce bill outstanding balances.
+              Only <strong>Approved</strong> {isOther ? 'goods returns' : 'book returns'} reduce bill outstanding balances.
             </span>
           </div>
 
@@ -655,7 +682,7 @@ export default function PaymentsAndReturnsTab({
                   {filteredReturns.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
-                        No book returns recorded yet.
+                        {isOther ? 'No goods returns recorded yet.' : 'No book returns recorded yet.'}
                       </td>
                     </tr>
                   ) : (
@@ -743,7 +770,7 @@ export default function PaymentsAndReturnsTab({
                                   type="button"
                                   onClick={() => setDeleteReturnTarget(r)}
                                   className="rounded border border-rose-200 p-1 text-rose-600 hover:bg-rose-50"
-                                  title="Delete Book Return"
+                                  title={isOther ? 'Delete Goods Return' : 'Delete Book Return'}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>
@@ -772,7 +799,7 @@ export default function PaymentsAndReturnsTab({
               Adjust Excess Vendor Credit Against Another Open Bill
             </h3>
             <p className="text-[11px] text-slate-500">
-              When books are returned after full payment (or excess paid), apply that bill&apos;s credit balance to settle another unpaid/partial bill from the same vendor.
+              When {isOther ? 'goods' : 'books'} are returned after full payment (or excess paid), apply that bill&apos;s credit balance to settle another unpaid/partial bill from the same vendor.
             </p>
 
             <label className="block">
@@ -937,25 +964,36 @@ export default function PaymentsAndReturnsTab({
           >
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="text-sm font-bold text-slate-900">
-                Select Purchase Bill for {pickBillModalType === 'payment' ? 'Payment' : 'Book Return'}
+                Select Purchase Bill for{' '}
+                {pickBillModalType === 'payment'
+                  ? 'Payment'
+                  : isOther
+                  ? 'Goods Return'
+                  : 'Book Return'}
               </h3>
               <button type="button" onClick={() => setPickBillModalType(null)}>
                 <X className="h-4 w-4 text-slate-500" />
               </button>
             </div>
             <div className="mt-3 space-y-3">
-              <select
-                value={chosenBillId}
-                onChange={(e) => setChosenBillId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2"
-              >
-                <option value="">Choose Purchase Bill...</option>
-                {sessionBills.map((b) => (
-                  <option key={b.bill_id} value={b.bill_id}>
-                    {b.vendor_name} · {b.bill_number} · Due: {formatINR(b.due_amount, true)} ({b.status})
-                  </option>
-                ))}
-              </select>
+              {pickBillModalType === 'payment' && pickerBills.length === 0 ? (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-emerald-800">
+                  All purchase bills in this selection are already fully paid (₹0.00 due).
+                </div>
+              ) : (
+                <select
+                  value={chosenBillId}
+                  onChange={(e) => setChosenBillId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2"
+                >
+                  <option value="">Choose Purchase Bill...</option>
+                  {pickerBills.map((b) => (
+                    <option key={b.bill_id} value={b.bill_id}>
+                      {b.vendor_name} · {b.bill_number} · Due: {formatINR(b.due_amount, true)} ({b.status})
+                    </option>
+                  ))}
+                </select>
+              )}
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -966,8 +1004,9 @@ export default function PaymentsAndReturnsTab({
                 </button>
                 <button
                   type="button"
+                  disabled={pickerBills.length === 0}
                   onClick={handleConfirmBillPick}
-                  className="rounded-lg bg-[#0b213d] px-4 py-1.5 font-bold text-white"
+                  className="rounded-lg bg-[#0b213d] px-4 py-1.5 font-bold text-white disabled:opacity-40"
                 >
                   Continue
                 </button>
@@ -1060,7 +1099,9 @@ export default function PaymentsAndReturnsTab({
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-xs shadow-2xl"
           >
-            <h3 className="text-sm font-bold text-rose-700">Delete Book Return Permanently?</h3>
+            <h3 className="text-sm font-bold text-rose-700">
+              Delete {isOther ? 'Goods Return' : 'Book Return'} Permanently?
+            </h3>
             <p className="mt-1.5 text-slate-600">
               This will permanently remove return entry{' '}
               <strong>{deleteReturnTarget.credit_note_number || deleteReturnTarget.return_date}</strong> ({formatINR(deleteReturnTarget.return_credit_amount, true)}) from Supabase and recalculate the bill due balance.

@@ -94,6 +94,7 @@ export default function BulkImportModal({
   currentUserRole,
   setToast,
 }: BulkImportModalProps) {
+  const isOther = state.moduleKey === 'other_vendor';
   const [rawText, setRawText] = useState('');
   const [rows, setRows] = useState<ParsedImportRow[]>([]);
   const [autoRegisterVendors, setAutoRegisterVendors] = useState(true);
@@ -183,9 +184,9 @@ export default function BulkImportModal({
           }
           const newV: BookVendor = {
             vendor_id: generateUuid(),
-            vendor_code: `BV-${String(curVendors.length + 1).padStart(4, '0')}`,
+            vendor_code: `${isOther ? 'OV' : 'BV'}-${String(curVendors.length + 1).padStart(4, '0')}`,
             vendor_name: row.vendorName.trim(),
-            vendor_type: 'Distributor',
+            vendor_type: isOther ? 'Exercise Books' : 'Distributor',
             contact_person: '',
             mobile: '',
             default_discount_pct: row.discountPct,
@@ -193,7 +194,7 @@ export default function BulkImportModal({
             status: 'Active',
             is_active: true,
           };
-          const vRes = await saveVendorRecord(newV, curVendors);
+          const vRes = await saveVendorRecord(newV, curVendors, state.moduleKey);
           curVendors = vRes.list;
           vendor = curVendors.find((x) => x.vendor_id === newV.vendor_id) || newV;
         }
@@ -229,12 +230,17 @@ export default function BulkImportModal({
           created_by: currentUserName,
         };
 
-        const bRes = await savePurchaseBillRecord(newBill, curBills, {
-          vendors: curVendors,
-          payments: curPayments,
-          returns: curReturns,
-          creditAdjustments: state.creditAdjustments,
-        });
+        const bRes = await savePurchaseBillRecord(
+          newBill,
+          curBills,
+          {
+            vendors: curVendors,
+            payments: curPayments,
+            returns: curReturns,
+            creditAdjustments: state.creditAdjustments,
+          },
+          state.moduleKey
+        );
         curBills = bRes.list;
         importedBillsCount++;
 
@@ -258,12 +264,17 @@ export default function BulkImportModal({
             is_imported: true,
             created_by: currentUserName,
           };
-          const rRes = await saveBillReturnRecord(ret, curReturns, {
-            bills: curBills,
-            vendors: curVendors,
-            payments: curPayments,
-            creditAdjustments: state.creditAdjustments,
-          });
+          const rRes = await saveBillReturnRecord(
+            ret,
+            curReturns,
+            {
+              bills: curBills,
+              vendors: curVendors,
+              payments: curPayments,
+              creditAdjustments: state.creditAdjustments,
+            },
+            state.moduleKey
+          );
           curReturns = rRes.returns;
           curBills = rRes.bills;
         }
@@ -285,12 +296,17 @@ export default function BulkImportModal({
             is_imported: true,
             created_by: currentUserName,
           };
-          const pRes = await saveBillPaymentRecord(pay, curPayments, {
-            bills: curBills,
-            vendors: curVendors,
-            returns: curReturns,
-            creditAdjustments: state.creditAdjustments,
-          });
+          const pRes = await saveBillPaymentRecord(
+            pay,
+            curPayments,
+            {
+              bills: curBills,
+              vendors: curVendors,
+              returns: curReturns,
+              creditAdjustments: state.creditAdjustments,
+            },
+            state.moduleKey
+          );
           curPayments = pRes.payments;
           curBills = pRes.bills;
         }
@@ -306,7 +322,8 @@ export default function BulkImportModal({
           reason: `Imported ${importedBillsCount} bills (${skippedCount} skipped) for session ${effectiveSession}`,
           new_values: { importedBillsCount, skippedCount },
         },
-        curLogs
+        curLogs,
+        state.moduleKey
       );
 
       setState((prev) => ({
@@ -367,7 +384,13 @@ export default function BulkImportModal({
               </label>
               <button
                 type="button"
-                onClick={() => exportToCsv('Books_Vendor_Import_Template.csv', SAMPLE_HEADERS, SAMPLE_ROWS)}
+                onClick={() =>
+                  exportToCsv(
+                    isOther ? 'Other_Vendor_Import_Template.csv' : 'Books_Vendor_Import_Template.csv',
+                    SAMPLE_HEADERS,
+                    SAMPLE_ROWS
+                  )
+                }
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <Download className="h-3.5 w-3.5" /> Download Sample Template

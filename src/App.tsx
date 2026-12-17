@@ -46,6 +46,7 @@ import EmployeeExitStudio from "./components/employee-studio/EmployeeExitStudio"
 import SalaryIncrementStudio from "./components/employee-studio/SalaryIncrementStudio";
 import ReportsStudio from "./components/reports/ReportsStudio";
 import BooksVendorStudio from "./components/books-vendor/BooksVendorStudio";
+import ExpenseStudio from "./components/expenses/ExpenseStudio";
 import CsvImportModal from "./components/CsvImportModal";
 import IncomeHeadUploadModal from "./components/IncomeHeadUploadModal";
 import DigitalVerificationModal, { VerificationData } from "./components/DigitalVerificationModal";
@@ -231,6 +232,9 @@ function App() {
     ) {
       set.add("reports_analytics");
     }
+    if (set.has("books_vendor") || userRole === "accounts") {
+      set.add("other_vendor");
+    }
     if (
       userRole === "principal" ||
       userRole === "hr" ||
@@ -344,7 +348,7 @@ function App() {
   };
 
   const refresh = useCallback(async (forceSeed = false) => {
-    if (!mod || ["books_vendor", "employee_exit", "reports_analytics"].includes(active)) {
+    if (!mod || ["books_vendor", "other_vendor", "expense_master", "employee_exit", "reports_analytics"].includes(active)) {
       setRows([]);
       return;
     }
@@ -430,7 +434,7 @@ function App() {
 
   // Realtime updates on active table via Firebase Firestore
   useEffect(() => {
-    if (!mod || ["books_vendor", "employee_exit", "salary_increment", "reports_analytics"].includes(active)) return;
+    if (!mod || ["books_vendor", "other_vendor", "expense_master", "employee_exit", "salary_increment", "reports_analytics"].includes(active)) return;
     const unsub = subscribeToCollection(mod.table, (items) => {
       let rowsData = items || [];
       if (mod.table === "user_master" && rowsData) {
@@ -971,8 +975,11 @@ function App() {
 
       setModal(null);
       if ((saveRes as any).strippedColumns?.length) {
+        const hasSqlBanner = ["offer_letter", "fees_structure", "leave_balance", "leave_ledger"].includes(mod.table);
         setToast(
-          `⚠️ Saved base fields, but Supabase table "${mod.table}" is missing columns: ${(saveRes as any).strippedColumns.join(", ")}. Click "Copy Supabase SQL" and run it in SQL Editor!`
+          hasSqlBanner
+            ? `⚠️ Saved base fields, but Supabase table "${mod.table}" is missing columns: ${(saveRes as any).strippedColumns.join(", ")}. Click "Copy Supabase SQL" and run it in SQL Editor!`
+            : `Saved record (skipped optional columns not in database: ${(saveRes as any).strippedColumns.join(", ")}).`
         );
       } else {
         setToast(isEdit ? "Changes saved successfully to database" : "Record created successfully in database");
@@ -1260,8 +1267,20 @@ function App() {
           <SalaryIncrementStudio setToast={setToast} currentUser={currentUser} />
         ) : active === "reports_analytics" ? (
           <ReportsStudio setToast={setToast} onNavigate={choose} />
-        ) : active === "books_vendor" ? (
-          <BooksVendorStudio setToast={setToast} currentUser={currentUser} />
+        ) : active === "books_vendor" || active === "other_vendor" ? (
+          <div key={active}>
+            <BooksVendorStudio
+              moduleKey={active === "other_vendor" ? "other_vendor" : "books_vendor"}
+              setToast={setToast}
+              currentUser={currentUser}
+            />
+          </div>
+        ) : active === "expense_master" ? (
+          <ExpenseStudio
+            setToast={setToast}
+            currentUser={currentUser}
+            onNavigate={choose}
+          />
         ) : (
           <>
             <PageHeader mod={mod} total={filtered.length} />

@@ -1,5 +1,10 @@
 import { supabase, uploadToSupabaseStorage } from './supabase';
-import { BOOKS_VENDOR_TABLES, BOOKS_VENDOR_VIEWS } from './booksVendorSql';
+import {
+  BOOKS_VENDOR_TABLES,
+  BOOKS_VENDOR_VIEWS,
+  OTHER_VENDOR_TABLES,
+  OTHER_VENDOR_VIEWS,
+} from './booksVendorSql';
 import { computeBillSummary, round2 } from './booksVendorEngine';
 import {
   BookBillPayment,
@@ -9,11 +14,13 @@ import {
   BookVendorAuditLog,
   BookVendorCreditAdjustment,
   BookVendorType,
+  VendorModuleKey,
 } from './booksVendorTypes';
 
 export { exportToCsv, exportToXlsx, exportReportToPdf } from './excelExport';
 
 export interface BooksVendorState {
+  moduleKey: VendorModuleKey;
   vendors: BookVendor[];
   bills: BookPurchaseBill[];
   payments: BookBillPayment[];
@@ -27,6 +34,7 @@ export interface BooksVendorState {
 }
 
 export const EMPTY_BOOKS_VENDOR_STATE: BooksVendorState = {
+  moduleKey: 'books_vendor',
   vendors: [],
   bills: [],
   payments: [],
@@ -39,9 +47,86 @@ export const EMPTY_BOOKS_VENDOR_STATE: BooksVendorState = {
   recoveredLegacyCount: 0,
 };
 
-const STORAGE_PREFIX = 'sjes_bv_v2_';
-const DELETED_IDS_KEY = `${STORAGE_PREFIX}deleted_ids`;
-const PENDING_IDS_KEY = `${STORAGE_PREFIX}pending_ids`;
+export function createEmptyVendorState(moduleKey: VendorModuleKey = 'books_vendor'): BooksVendorState {
+  return {
+    ...EMPTY_BOOKS_VENDOR_STATE,
+    moduleKey,
+  };
+}
+
+export interface VendorModuleDbConfig {
+  moduleKey: VendorModuleKey;
+  storagePrefix: string;
+  deletedIdsKey: string;
+  pendingIdsKey: string;
+  codePrefix: string;
+  internalBillPrefix: string;
+  storageFolder: string;
+  defaultVendorType: BookVendorType;
+  autoSyncSchoolMaster: boolean;
+  rpcRecalculate: string;
+  tables: {
+    vendors: string;
+    bills: string;
+    payments: string;
+    returns: string;
+    creditAdjustments: string;
+    auditLogs: string;
+  };
+  allTables: readonly string[];
+  views: readonly string[];
+}
+
+export function getVendorDbConfig(moduleKey: VendorModuleKey = 'books_vendor'): VendorModuleDbConfig {
+  if (moduleKey === 'other_vendor') {
+    const storagePrefix = 'sjes_ov_v2_';
+    return {
+      moduleKey: 'other_vendor',
+      storagePrefix,
+      deletedIdsKey: `${storagePrefix}deleted_ids`,
+      pendingIdsKey: `${storagePrefix}pending_ids`,
+      codePrefix: 'OV-',
+      internalBillPrefix: 'OB-',
+      storageFolder: 'other_vendor',
+      defaultVendorType: 'Exercise Books',
+      autoSyncSchoolMaster: false,
+      rpcRecalculate: 'recalculate_other_bill_totals',
+      tables: {
+        vendors: 'other_vendors',
+        bills: 'other_purchase_bills',
+        payments: 'other_bill_payments',
+        returns: 'other_bill_returns',
+        creditAdjustments: 'other_vendor_credit_adjustments',
+        auditLogs: 'other_vendor_audit_logs',
+      },
+      allTables: OTHER_VENDOR_TABLES,
+      views: OTHER_VENDOR_VIEWS,
+    };
+  }
+  const storagePrefix = 'sjes_bv_v2_';
+  return {
+    moduleKey: 'books_vendor',
+    storagePrefix,
+    deletedIdsKey: `${storagePrefix}deleted_ids`,
+    pendingIdsKey: `${storagePrefix}pending_ids`,
+    codePrefix: 'BV-',
+    internalBillPrefix: 'SB-',
+    storageFolder: 'books_vendor',
+    defaultVendorType: 'Distributor',
+    autoSyncSchoolMaster: true,
+    rpcRecalculate: 'recalculate_book_bill_totals',
+    tables: {
+      vendors: 'book_vendors',
+      bills: 'book_purchase_bills',
+      payments: 'book_bill_payments',
+      returns: 'book_bill_returns',
+      creditAdjustments: 'book_vendor_credit_adjustments',
+      auditLogs: 'book_vendor_audit_logs',
+    },
+    allTables: BOOKS_VENDOR_TABLES,
+    views: BOOKS_VENDOR_VIEWS,
+  };
+}
 
 function isSchemaMissingError(error: any): boolean {
   if (!error) return false;
@@ -64,9 +149,9 @@ export function generateUuid(): string {
   });
 }
 
-function readLocal<T>(key: string): T[] {
+function readLocal<T>(cfg: VendorModuleDbConfig, key: string): T[] {
   try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${key}`);
+    const raw = localStorage.getItem(`${cfg.storagePrefix}${key}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -75,9 +160,9 @@ function readLocal<T>(key: string): T[] {
   }
 }
 
-function writeLocal<T>(key: string, rows: T[]): void {
+function writeLocal<T>(cfg: VendorModuleDbConfig, key: string, rows: T[]): void {
   try {
-    localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(rows));
+    localStorage.setItem(`${cfg.storagePrefix}${key}`, JSON.stringify(rows));
   } catch {
     // ignore storage quota errors
   }
@@ -102,36 +187,37 @@ function writeIdSet(storageKey: string, ids: Set<string>): void {
   }
 }
 
-function markDeletedId(id: string): void {
+function markDeletedId(cfg: VendorModuleDbConfig, id: string): void {
   if (!id) return;
-  const del = readIdSet(DELETED_IDS_KEY);
+  const del = readIdSet(cfg.deletedIdsKey);
   del.add(id);
-  writeIdSet(DELETED_IDS_KEY, del);
+  writeIdSet(cfg.deletedIdsKey, del);
 
-  const pend = readIdSet(PENDING_IDS_KEY);
+  const pend = readIdSet(cfg.pendingIdsKey);
   if (pend.delete(id)) {
-    writeIdSet(PENDING_IDS_KEY, pend);
+    writeIdSet(cfg.pendingIdsKey, pend);
   }
 }
 
-function markPendingId(id: string, pending: boolean): void {
+function markPendingId(cfg: VendorModuleDbConfig, id: string, pending: boolean): void {
   if (!id) return;
-  const pend = readIdSet(PENDING_IDS_KEY);
+  const pend = readIdSet(cfg.pendingIdsKey);
   if (pending) {
     pend.add(id);
-    const del = readIdSet(DELETED_IDS_KEY);
-    if (del.delete(id)) writeIdSet(DELETED_IDS_KEY, del);
+    const del = readIdSet(cfg.deletedIdsKey);
+    if (del.delete(id)) writeIdSet(cfg.deletedIdsKey, del);
   } else {
     pend.delete(id);
   }
-  writeIdSet(PENDING_IDS_KEY, pend);
+  writeIdSet(cfg.pendingIdsKey, pend);
 }
 
-function purgeIdFromLegacyLocalKeys(id: string, idFields: string[]): void {
+function purgeIdFromLegacyLocalKeys(cfg: VendorModuleDbConfig, id: string, idFields: string[]): void {
+  if (cfg.moduleKey !== 'books_vendor') return;
   if (typeof window === 'undefined' || !window.localStorage || !id) return;
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(STORAGE_PREFIX)) continue;
+      if (key.startsWith('sjes_bv_v2_') || key.startsWith('sjes_ov_v2_')) continue;
       if (!/book|bv_|vendor_master/i.test(key)) continue;
       const raw = localStorage.getItem(key);
       if (!raw || !raw.trim().startsWith('[')) continue;
@@ -150,12 +236,12 @@ function purgeIdFromLegacyLocalKeys(id: string, idFields: string[]): void {
   }
 }
 
-function normalizeVendorRow(raw: any): BookVendor {
+function normalizeVendorRow(raw: any, defaultType: BookVendorType = 'Distributor'): BookVendor {
   return {
     vendor_id: String(raw.vendor_id || generateUuid()),
     vendor_code: String(raw.vendor_code || ''),
     vendor_name: String(raw.vendor_name || ''),
-    vendor_type: (raw.vendor_type as BookVendorType) || 'Distributor',
+    vendor_type: (raw.vendor_type as BookVendorType) || defaultType,
     contact_person: String(raw.contact_person || ''),
     mobile: String(raw.mobile || raw.phone_primary || ''),
     whatsapp: raw.whatsapp ? String(raw.whatsapp) : undefined,
@@ -215,7 +301,10 @@ function normalizeBillRow(raw: any): BookPurchaseBill {
   };
 }
 
-function recoverLegacyLocalBooksVendorData(deletedIds: Set<string>): {
+function recoverLegacyLocalBooksVendorData(
+  cfg: VendorModuleDbConfig,
+  deletedIds: Set<string>
+): {
   vendors: BookVendor[];
   bills: BookPurchaseBill[];
   payments: BookBillPayment[];
@@ -224,6 +313,7 @@ function recoverLegacyLocalBooksVendorData(deletedIds: Set<string>): {
   recoveredCount: number;
 } {
   const empty = { vendors: [], bills: [], payments: [], returns: [], creditAdjustments: [], recoveredCount: 0 };
+  if (cfg.moduleKey !== 'books_vendor') return empty;
   if (typeof window === 'undefined' || !window.localStorage) return empty;
 
   const vendorsMap = new Map<string, BookVendor>();
@@ -234,7 +324,7 @@ function recoverLegacyLocalBooksVendorData(deletedIds: Set<string>): {
 
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(STORAGE_PREFIX)) continue;
+      if (key.startsWith('sjes_bv_v2_') || key.startsWith('sjes_ov_v2_')) continue;
       if (!/book|bv_|books_vendor/i.test(key)) continue;
       const raw = localStorage.getItem(key);
       if (!raw || !raw.trim().startsWith('[')) continue;
@@ -252,7 +342,7 @@ function recoverLegacyLocalBooksVendorData(deletedIds: Set<string>): {
         if (!item || typeof item !== 'object') continue;
 
         if (lowerKey.includes('book_vendors') || (item.vendor_id && item.vendor_name && !item.bill_id && !item.payment_id && !item.return_id)) {
-          const v = normalizeVendorRow(item);
+          const v = normalizeVendorRow(item, cfg.defaultVendorType);
           if (v.vendor_name && !deletedIds.has(v.vendor_id)) {
             vendorsMap.set(v.vendor_id, v);
           }
@@ -355,13 +445,14 @@ function recoverLegacyLocalBooksVendorData(deletedIds: Set<string>): {
 }
 
 async function safeSelectTable<T extends Record<string, any>>(
+  cfg: VendorModuleDbConfig,
   tableName: string,
   idField: string,
   deletedIds: Set<string>,
   pendingIds: Set<string>,
   recoveredRows: T[] = []
 ): Promise<{ rows: T[]; exists: boolean; localOnlyCount: number }> {
-  const localCurrent = readLocal<T>(tableName).filter((r) => !deletedIds.has(String(r?.[idField] || '')));
+  const localCurrent = readLocal<T>(cfg, tableName).filter((r) => !deletedIds.has(String(r?.[idField] || '')));
   const localMap = new Map<string, T>();
   for (const r of [...recoveredRows, ...localCurrent]) {
     const id = String(r?.[idField] || '');
@@ -374,7 +465,6 @@ async function safeSelectTable<T extends Record<string, any>>(
       const remoteRows = data.filter((r) => !deletedIds.has(String(r?.[idField] || ''))) as T[];
       const remoteIdSet = new Set(remoteRows.map((r) => String(r?.[idField] || '')));
 
-      // Preserve local rows that are either pending sync OR exist locally when remote table is still empty
       const localUnpushed: T[] = [];
       for (const [id, r] of localMap.entries()) {
         if (!remoteIdSet.has(id) && (remoteRows.length === 0 || pendingIds.has(id))) {
@@ -383,12 +473,12 @@ async function safeSelectTable<T extends Record<string, any>>(
       }
 
       const merged = [...remoteRows, ...localUnpushed];
-      writeLocal(tableName, merged);
+      writeLocal(cfg, tableName, merged);
       return { rows: merged, exists: true, localOnlyCount: localUnpushed.length };
     }
     if (error && isSchemaMissingError(error)) {
       const fallback = Array.from(localMap.values());
-      if (recoveredRows.length > 0) writeLocal(tableName, fallback);
+      if (recoveredRows.length > 0) writeLocal(cfg, tableName, fallback);
       return { rows: fallback, exists: false, localOnlyCount: fallback.length };
     }
   } catch {
@@ -398,12 +488,15 @@ async function safeSelectTable<T extends Record<string, any>>(
   return { rows: fallback, exists: false, localOnlyCount: fallback.length };
 }
 
-export async function checkBooksVendorSchemaStatus(): Promise<{
+export async function checkBooksVendorSchemaStatus(
+  moduleKey: VendorModuleKey = 'books_vendor'
+): Promise<{
   schemaReady: boolean;
   missingObjects: string[];
 }> {
+  const cfg = getVendorDbConfig(moduleKey);
   const missing: string[] = [];
-  const allTargets = [...BOOKS_VENDOR_TABLES, ...BOOKS_VENDOR_VIEWS];
+  const allTargets = [...cfg.allTables, ...cfg.views];
   const results = await Promise.all(
     allTargets.map(async (name) => {
       try {
@@ -421,76 +514,84 @@ export async function checkBooksVendorSchemaStatus(): Promise<{
   return { schemaReady: missing.length === 0, missingObjects: missing };
 }
 
-export async function loadAllBooksVendorData(): Promise<BooksVendorState> {
-  const deletedIds = readIdSet(DELETED_IDS_KEY);
-  const pendingIds = readIdSet(PENDING_IDS_KEY);
-  const recovered = recoverLegacyLocalBooksVendorData(deletedIds);
+export async function loadAllBooksVendorData(
+  moduleKey: VendorModuleKey = 'books_vendor'
+): Promise<BooksVendorState> {
+  const cfg = getVendorDbConfig(moduleKey);
+  const deletedIds = readIdSet(cfg.deletedIdsKey);
+  const pendingIds = readIdSet(cfg.pendingIdsKey);
+  const recovered = recoverLegacyLocalBooksVendorData(cfg, deletedIds);
 
   const [vendorsRes, billsRes, payRes, retRes, adjRes, auditRes, schemaStatus] = await Promise.all([
-    safeSelectTable<any>('book_vendors', 'vendor_id', deletedIds, pendingIds, recovered.vendors),
-    safeSelectTable<any>('book_purchase_bills', 'bill_id', deletedIds, pendingIds, recovered.bills),
-    safeSelectTable<BookBillPayment>('book_bill_payments', 'payment_id', deletedIds, pendingIds, recovered.payments),
-    safeSelectTable<BookBillReturn>('book_bill_returns', 'return_id', deletedIds, pendingIds, recovered.returns),
-    safeSelectTable<BookVendorCreditAdjustment>('book_vendor_credit_adjustments', 'adjustment_id', deletedIds, pendingIds, recovered.creditAdjustments),
-    safeSelectTable<BookVendorAuditLog>('book_vendor_audit_logs', 'audit_id', deletedIds, pendingIds, []),
-    checkBooksVendorSchemaStatus(),
+    safeSelectTable<any>(cfg, cfg.tables.vendors, 'vendor_id', deletedIds, pendingIds, recovered.vendors),
+    safeSelectTable<any>(cfg, cfg.tables.bills, 'bill_id', deletedIds, pendingIds, recovered.bills),
+    safeSelectTable<BookBillPayment>(cfg, cfg.tables.payments, 'payment_id', deletedIds, pendingIds, recovered.payments),
+    safeSelectTable<BookBillReturn>(cfg, cfg.tables.returns, 'return_id', deletedIds, pendingIds, recovered.returns),
+    safeSelectTable<BookVendorCreditAdjustment>(cfg, cfg.tables.creditAdjustments, 'adjustment_id', deletedIds, pendingIds, recovered.creditAdjustments),
+    safeSelectTable<BookVendorAuditLog>(cfg, cfg.tables.auditLogs, 'audit_id', deletedIds, pendingIds, []),
+    checkBooksVendorSchemaStatus(moduleKey),
   ]);
 
-  let vendors = vendorsRes.rows.map(normalizeVendorRow);
+  let vendors = vendorsRes.rows.map((r) => normalizeVendorRow(r, cfg.defaultVendorType));
   const bills = billsRes.rows.map(normalizeBillRow);
   let payments = payRes.rows;
   let returns = retRes.rows;
   const creditAdjustments = adjRes.rows;
   const auditLogs = auditRes.rows;
 
-  // Pull non-duplicate records from school vendor_master unless explicitly deleted by the user
-  try {
-    const { data: schoolVendors } = await supabase.from('vendor_master').select('*');
-    if (Array.isArray(schoolVendors) && schoolVendors.length > 0) {
-      const existingNames = new Set(vendors.map((v) => v.vendor_name.trim().toLowerCase()));
-      const existingIds = new Set(vendors.map((v) => v.vendor_id));
-      const newOnes: BookVendor[] = [];
-      for (const sv of schoolVendors) {
-        const vid = String(sv.vendor_id || '');
-        if (vid && deletedIds.has(vid)) continue;
-        const nm = String(sv.vendor_name || '').trim();
-        if (!nm) continue;
-        if (existingNames.has(nm.toLowerCase()) || (vid && existingIds.has(vid))) continue;
-        newOnes.push(
-          normalizeVendorRow({
-            vendor_id: vid || generateUuid(),
-            vendor_code: sv.vendor_code || `BV-${String(vendors.length + newOnes.length + 1).padStart(4, '0')}`,
-            vendor_name: nm,
-            vendor_type: sv.vendor_type || 'Distributor',
-            contact_person: sv.contact_person || '',
-            mobile: sv.phone_primary || '',
-            whatsapp: sv.whatsapp_number || '',
-            email: sv.email || '',
-            address: sv.address || '',
-            default_discount_pct: 0,
-            is_active: sv.is_active !== false,
-            status: sv.is_active === false ? 'Inactive' : 'Active',
-          })
-        );
-      }
-      if (newOnes.length > 0 && vendorsRes.exists) {
-        try {
-          await supabase.from('book_vendors').upsert(newOnes as any[]);
-        } catch {
-          // non-blocking
+  // Only Books Vendor auto-syncs from legacy school vendor_master unless explicitly deleted
+  if (cfg.autoSyncSchoolMaster) {
+    try {
+      const { data: schoolVendors } = await supabase.from('vendor_master').select('*');
+      if (Array.isArray(schoolVendors) && schoolVendors.length > 0) {
+        const existingNames = new Set(vendors.map((v) => v.vendor_name.trim().toLowerCase()));
+        const existingIds = new Set(vendors.map((v) => v.vendor_id));
+        const newOnes: BookVendor[] = [];
+        for (const sv of schoolVendors) {
+          const vid = String(sv.vendor_id || '');
+          if (vid && deletedIds.has(vid)) continue;
+          const nm = String(sv.vendor_name || '').trim();
+          if (!nm) continue;
+          if (existingNames.has(nm.toLowerCase()) || (vid && existingIds.has(vid))) continue;
+          newOnes.push(
+            normalizeVendorRow(
+              {
+                vendor_id: vid || generateUuid(),
+                vendor_code: sv.vendor_code || `${cfg.codePrefix}${String(vendors.length + newOnes.length + 1).padStart(4, '0')}`,
+                vendor_name: nm,
+                vendor_type: sv.vendor_type || cfg.defaultVendorType,
+                contact_person: sv.contact_person || '',
+                mobile: sv.phone_primary || '',
+                whatsapp: sv.whatsapp_number || '',
+                email: sv.email || '',
+                address: sv.address || '',
+                default_discount_pct: 0,
+                is_active: sv.is_active !== false,
+                status: sv.is_active === false ? 'Inactive' : 'Active',
+              },
+              cfg.defaultVendorType
+            )
+          );
         }
-        vendors = [...vendors, ...newOnes];
-        writeLocal('book_vendors', vendors);
-      } else if (newOnes.length > 0 && !vendorsRes.exists) {
-        vendors = [...vendors, ...newOnes];
+        if (newOnes.length > 0 && vendorsRes.exists) {
+          try {
+            await supabase.from(cfg.tables.vendors).upsert(newOnes as any[]);
+          } catch {
+            // non-blocking
+          }
+          vendors = [...vendors, ...newOnes];
+          writeLocal(cfg, cfg.tables.vendors, vendors);
+        } else if (newOnes.length > 0 && !vendorsRes.exists) {
+          vendors = [...vendors, ...newOnes];
+        }
       }
+    } catch {
+      // ignore if vendor_master is unreachable
     }
-  } catch {
-    // ignore if vendor_master is unreachable
   }
 
-  // Fallback bridge: read legacy book_payments from remote DB if new table doesn't exist yet
-  if (!payRes.exists && payments.length === 0) {
+  // Fallback bridge: read legacy book_payments/book_purchase_returns ONLY for books_vendor
+  if (moduleKey === 'books_vendor' && !payRes.exists && payments.length === 0) {
     try {
       const { data: legacyPays } = await supabase.from('book_payments').select('*');
       if (Array.isArray(legacyPays) && legacyPays.length > 0) {
@@ -526,7 +627,7 @@ export async function loadAllBooksVendorData(): Promise<BooksVendorState> {
     }
   }
 
-  if (!retRes.exists && returns.length === 0) {
+  if (moduleKey === 'books_vendor' && !retRes.exists && returns.length === 0) {
     try {
       const { data: legacyRets } = await supabase.from('book_purchase_returns').select('*');
       if (Array.isArray(legacyRets) && legacyRets.length > 0) {
@@ -579,6 +680,7 @@ export async function loadAllBooksVendorData(): Promise<BooksVendorState> {
     adjRes.localOnlyCount;
 
   return {
+    moduleKey,
     vendors: vendors.sort((a, b) => a.vendor_name.localeCompare(b.vendor_name)),
     bills,
     payments,
@@ -594,17 +696,19 @@ export async function loadAllBooksVendorData(): Promise<BooksVendorState> {
 
 export async function appendAuditLog(
   entry: Omit<BookVendorAuditLog, 'audit_id' | 'created_at'>,
-  currentLogs: BookVendorAuditLog[]
+  currentLogs: BookVendorAuditLog[],
+  moduleKey: VendorModuleKey = 'books_vendor'
 ): Promise<BookVendorAuditLog[]> {
+  const cfg = getVendorDbConfig(moduleKey);
   const full: BookVendorAuditLog = {
     ...entry,
     audit_id: generateUuid(),
     created_at: new Date().toISOString(),
   };
   const next = [full, ...currentLogs];
-  writeLocal('book_vendor_audit_logs', next);
+  writeLocal(cfg, cfg.tables.auditLogs, next);
   try {
-    await supabase.from('book_vendor_audit_logs').insert([full as any]);
+    await supabase.from(cfg.tables.auditLogs).insert([full as any]);
   } catch {
     // non-blocking local fallback
   }
@@ -613,13 +717,15 @@ export async function appendAuditLog(
 
 export async function saveVendorRecord(
   vendor: BookVendor,
-  currentList: BookVendor[]
+  currentList: BookVendor[],
+  moduleKey: VendorModuleKey = 'books_vendor'
 ): Promise<{ list: BookVendor[]; syncedToSupabase: boolean; error?: string }> {
+  const cfg = getVendorDbConfig(moduleKey);
   const now = new Date().toISOString();
   const payload: BookVendor = {
     ...vendor,
     vendor_id: vendor.vendor_id || generateUuid(),
-    vendor_code: vendor.vendor_code || `BV-${String(currentList.length + 1).padStart(4, '0')}`,
+    vendor_code: vendor.vendor_code || `${cfg.codePrefix}${String(currentList.length + 1).padStart(4, '0')}`,
     status: vendor.is_active ? 'Active' : 'Inactive',
     created_at: vendor.created_at || now,
     updated_at: now,
@@ -629,28 +735,28 @@ export async function saveVendorRecord(
   const nextList = (
     idx >= 0 ? currentList.map((v, i) => (i === idx ? payload : v)) : [payload, ...currentList]
   ).sort((a, b) => a.vendor_name.localeCompare(b.vendor_name));
-  writeLocal('book_vendors', nextList);
+  writeLocal(cfg, cfg.tables.vendors, nextList);
 
   try {
-    const { error } = await supabase.from('book_vendors').upsert([payload as any]);
+    const { error } = await supabase.from(cfg.tables.vendors).upsert([payload as any]);
     if (!error) {
-      markPendingId(payload.vendor_id, false);
+      markPendingId(cfg, payload.vendor_id, false);
       return { list: nextList, syncedToSupabase: true };
     }
     if (/remarks|updated_at/i.test(error.message)) {
       const { remarks: _r, updated_at: _u, ...compatPayload } = payload as any;
-      const retry = await supabase.from('book_vendors').upsert([compatPayload]);
+      const retry = await supabase.from(cfg.tables.vendors).upsert([compatPayload]);
       if (!retry.error) {
-        markPendingId(payload.vendor_id, false);
+        markPendingId(cfg, payload.vendor_id, false);
         return { list: nextList, syncedToSupabase: true };
       }
-      markPendingId(payload.vendor_id, true);
+      markPendingId(cfg, payload.vendor_id, true);
       return { list: nextList, syncedToSupabase: false, error: retry.error.message };
     }
-    markPendingId(payload.vendor_id, true);
+    markPendingId(cfg, payload.vendor_id, true);
     return { list: nextList, syncedToSupabase: false, error: error.message };
   } catch (err: any) {
-    markPendingId(payload.vendor_id, true);
+    markPendingId(cfg, payload.vendor_id, true);
     return { list: nextList, syncedToSupabase: false, error: err?.message };
   }
 }
@@ -659,6 +765,7 @@ export async function deleteVendorRecord(
   vendor: BookVendor,
   state: BooksVendorState
 ): Promise<{ ok: boolean; list?: BookVendor[]; error?: string }> {
+  const cfg = getVendorDbConfig(state.moduleKey);
   const hasBills = state.bills.some((b) => b.vendor_id === vendor.vendor_id);
   const hasPays = state.payments.some((p) => p.vendor_id === vendor.vendor_id);
   const hasRets = state.returns.some((r) => r.vendor_id === vendor.vendor_id);
@@ -672,7 +779,7 @@ export async function deleteVendorRecord(
 
   try {
     const { error } = await supabase
-      .from('book_vendors')
+      .from(cfg.tables.vendors)
       .delete()
       .eq('vendor_id', vendor.vendor_id);
 
@@ -680,31 +787,34 @@ export async function deleteVendorRecord(
       return { ok: false, error: error.message };
     }
 
-    // Also remove from vendor_master if synced from School Vendor Master so refresh does not re-import it
-    try {
-      await supabase.from('vendor_master').delete().eq('vendor_id', vendor.vendor_id);
-      if (vendor.vendor_code) {
-        await supabase.from('vendor_master').delete().eq('vendor_code', vendor.vendor_code);
+    if (cfg.autoSyncSchoolMaster) {
+      try {
+        await supabase.from('vendor_master').delete().eq('vendor_id', vendor.vendor_id);
+        if (vendor.vendor_code) {
+          await supabase.from('vendor_master').delete().eq('vendor_code', vendor.vendor_code);
+        }
+      } catch {
+        // non-fatal
       }
-    } catch {
-      // non-fatal; deleted_ids tombstone below still prevents re-import
     }
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Could not reach database to delete vendor.' };
   }
 
   const nextList = state.vendors.filter((item) => item.vendor_id !== vendor.vendor_id);
-  writeLocal('book_vendors', nextList);
-  markDeletedId(vendor.vendor_id);
-  purgeIdFromLegacyLocalKeys(vendor.vendor_id, ['vendor_id', '_docId']);
+  writeLocal(cfg, cfg.tables.vendors, nextList);
+  markDeletedId(cfg, vendor.vendor_id);
+  purgeIdFromLegacyLocalKeys(cfg, vendor.vendor_id, ['vendor_id', '_docId']);
 
   return { ok: true, list: nextList };
 }
 
 export async function syncSchoolVendorMaster(
-  currentVendors: BookVendor[]
+  currentVendors: BookVendor[],
+  moduleKey: VendorModuleKey = 'books_vendor'
 ): Promise<{ list: BookVendor[]; addedCount: number }> {
-  const deletedIds = readIdSet(DELETED_IDS_KEY);
+  const cfg = getVendorDbConfig(moduleKey);
+  const deletedIds = readIdSet(cfg.deletedIdsKey);
   const { data: schoolVendors, error } = await supabase.from('vendor_master').select('*');
   if (error || !Array.isArray(schoolVendors) || schoolVendors.length === 0) {
     return { list: currentVendors, addedCount: 0 };
@@ -727,9 +837,9 @@ export async function syncSchoolVendorMaster(
 
     const newV: BookVendor = {
       vendor_id: vid || generateUuid(),
-      vendor_code: String(sv.vendor_code || `BV-${String(nextList.length + 1).padStart(4, '0')}`),
+      vendor_code: String(sv.vendor_code || `${cfg.codePrefix}${String(nextList.length + 1).padStart(4, '0')}`),
       vendor_name: nm,
-      vendor_type: (sv.vendor_type as BookVendorType) || 'Distributor',
+      vendor_type: (sv.vendor_type as BookVendorType) || cfg.defaultVendorType,
       contact_person: String(sv.contact_person || ''),
       mobile: String(sv.phone_primary || ''),
       whatsapp: sv.whatsapp_number ? String(sv.whatsapp_number) : undefined,
@@ -740,7 +850,7 @@ export async function syncSchoolVendorMaster(
       is_active: sv.is_active !== false,
       created_at: new Date().toISOString(),
     };
-    const res = await saveVendorRecord(newV, nextList);
+    const res = await saveVendorRecord(newV, nextList, moduleKey);
     nextList = res.list;
     addedCount++;
   }
@@ -756,13 +866,15 @@ export async function savePurchaseBillRecord(
     payments: BookBillPayment[];
     returns: BookBillReturn[];
     creditAdjustments: BookVendorCreditAdjustment[];
-  }
+  },
+  moduleKey: VendorModuleKey = 'books_vendor'
 ): Promise<{ list: BookPurchaseBill[]; syncedToSupabase: boolean; error?: string }> {
+  const cfg = getVendorDbConfig(moduleKey);
   const now = new Date().toISOString();
   const baseBill: BookPurchaseBill = {
     ...bill,
     bill_id: bill.bill_id || generateUuid(),
-    internal_bill_no: bill.internal_bill_no || `SB-${Date.now().toString().slice(-6)}`,
+    internal_bill_no: bill.internal_bill_no || `${cfg.internalBillPrefix}${Date.now().toString().slice(-6)}`,
     record_status: bill.record_status || 'Active',
     created_at: bill.created_at || now,
     updated_at: now,
@@ -789,12 +901,12 @@ export async function savePurchaseBillRecord(
     idx >= 0
       ? currentBills.map((b, i) => (i === idx ? baseBill : b))
       : [baseBill, ...currentBills];
-  writeLocal('book_purchase_bills', nextList);
+  writeLocal(cfg, cfg.tables.bills, nextList);
 
   try {
-    const { error } = await supabase.from('book_purchase_bills').upsert([baseBill as any]);
+    const { error } = await supabase.from(cfg.tables.bills).upsert([baseBill as any]);
     if (!error) {
-      markPendingId(baseBill.bill_id, false);
+      markPendingId(cfg, baseBill.bill_id, false);
       return { list: nextList, syncedToSupabase: true };
     }
 
@@ -819,18 +931,18 @@ export async function savePurchaseBillRecord(
         remarks: baseBill.remarks || '',
         created_at: baseBill.created_at,
       };
-      const retry = await supabase.from('book_purchase_bills').upsert([legacyCompat]);
+      const retry = await supabase.from(cfg.tables.bills).upsert([legacyCompat]);
       if (!retry.error) {
-        markPendingId(baseBill.bill_id, false);
+        markPendingId(cfg, baseBill.bill_id, false);
         return { list: nextList, syncedToSupabase: true };
       }
-      markPendingId(baseBill.bill_id, true);
+      markPendingId(cfg, baseBill.bill_id, true);
       return { list: nextList, syncedToSupabase: false, error: retry.error.message };
     }
-    markPendingId(baseBill.bill_id, true);
+    markPendingId(cfg, baseBill.bill_id, true);
     return { list: nextList, syncedToSupabase: false, error: error.message };
   } catch (err: any) {
-    markPendingId(baseBill.bill_id, true);
+    markPendingId(cfg, baseBill.bill_id, true);
     return { list: nextList, syncedToSupabase: false, error: err?.message };
   }
 }
@@ -846,34 +958,34 @@ export async function deletePurchaseBillRecord(
   creditAdjustments?: BookVendorCreditAdjustment[];
   error?: string;
 }> {
+  const cfg = getVendorDbConfig(state.moduleKey);
   try {
-    // Delete dependent child rows first to satisfy ON DELETE RESTRICT constraints
     const { error: adjErr1 } = await supabase
-      .from('book_vendor_credit_adjustments')
+      .from(cfg.tables.creditAdjustments)
       .delete()
       .eq('source_bill_id', billId);
     if (adjErr1 && !isSchemaMissingError(adjErr1)) return { ok: false, error: adjErr1.message };
 
     const { error: adjErr2 } = await supabase
-      .from('book_vendor_credit_adjustments')
+      .from(cfg.tables.creditAdjustments)
       .delete()
       .eq('target_bill_id', billId);
     if (adjErr2 && !isSchemaMissingError(adjErr2)) return { ok: false, error: adjErr2.message };
 
     const { error: payErr } = await supabase
-      .from('book_bill_payments')
+      .from(cfg.tables.payments)
       .delete()
       .eq('bill_id', billId);
     if (payErr && !isSchemaMissingError(payErr)) return { ok: false, error: payErr.message };
 
     const { error: retErr } = await supabase
-      .from('book_bill_returns')
+      .from(cfg.tables.returns)
       .delete()
       .eq('bill_id', billId);
     if (retErr && !isSchemaMissingError(retErr)) return { ok: false, error: retErr.message };
 
     const { error: billErr } = await supabase
-      .from('book_purchase_bills')
+      .from(cfg.tables.bills)
       .delete()
       .eq('bill_id', billId);
     if (billErr && !isSchemaMissingError(billErr)) return { ok: false, error: billErr.message };
@@ -894,22 +1006,22 @@ export async function deletePurchaseBillRecord(
     (a) => a.source_bill_id !== billId && a.target_bill_id !== billId
   );
 
-  writeLocal('book_purchase_bills', nextBills);
-  writeLocal('book_bill_payments', nextPayments);
-  writeLocal('book_bill_returns', nextReturns);
-  writeLocal('book_vendor_credit_adjustments', nextAdjs);
+  writeLocal(cfg, cfg.tables.bills, nextBills);
+  writeLocal(cfg, cfg.tables.payments, nextPayments);
+  writeLocal(cfg, cfg.tables.returns, nextReturns);
+  writeLocal(cfg, cfg.tables.creditAdjustments, nextAdjs);
 
-  markDeletedId(billId);
-  purgeIdFromLegacyLocalKeys(billId, ['bill_id']);
+  markDeletedId(cfg, billId);
+  purgeIdFromLegacyLocalKeys(cfg, billId, ['bill_id']);
   removedPayments.forEach((p) => {
-    markDeletedId(p.payment_id);
-    purgeIdFromLegacyLocalKeys(p.payment_id, ['payment_id']);
+    markDeletedId(cfg, p.payment_id);
+    purgeIdFromLegacyLocalKeys(cfg, p.payment_id, ['payment_id']);
   });
   removedReturns.forEach((r) => {
-    markDeletedId(r.return_id);
-    purgeIdFromLegacyLocalKeys(r.return_id, ['return_id']);
+    markDeletedId(cfg, r.return_id);
+    purgeIdFromLegacyLocalKeys(cfg, r.return_id, ['return_id']);
   });
-  removedAdjs.forEach((a) => markDeletedId(a.adjustment_id));
+  removedAdjs.forEach((a) => markDeletedId(cfg, a.adjustment_id));
 
   return {
     ok: true,
@@ -928,13 +1040,15 @@ export async function saveBillPaymentRecord(
     vendors: BookVendor[];
     returns: BookBillReturn[];
     creditAdjustments: BookVendorCreditAdjustment[];
-  }
+  },
+  moduleKey: VendorModuleKey = 'books_vendor'
 ): Promise<{
   payments: BookBillPayment[];
   bills: BookPurchaseBill[];
   syncedToSupabase: boolean;
   error?: string;
 }> {
+  const cfg = getVendorDbConfig(moduleKey);
   const now = new Date().toISOString();
   const payload: BookBillPayment = {
     ...payment,
@@ -948,7 +1062,7 @@ export async function saveBillPaymentRecord(
     idx >= 0
       ? currentPayments.map((p, i) => (i === idx ? payload : p))
       : [payload, ...currentPayments];
-  writeLocal('book_bill_payments', nextPayments);
+  writeLocal(cfg, cfg.tables.payments, nextPayments);
 
   let nextBills = stateContext.bills;
   const targetBill = stateContext.bills.find((b) => b.bill_id === payload.bill_id);
@@ -957,31 +1071,36 @@ export async function saveBillPaymentRecord(
   let errMsg: string | undefined;
 
   try {
-    const { error } = await supabase.from('book_bill_payments').upsert([payload as any]);
+    const { error } = await supabase.from(cfg.tables.payments).upsert([payload as any]);
     if (!error) {
       synced = true;
-      markPendingId(payload.payment_id, false);
+      markPendingId(cfg, payload.payment_id, false);
       try {
-        await supabase.rpc('recalculate_book_bill_totals', { p_bill_id: payload.bill_id });
+        await supabase.rpc(cfg.rpcRecalculate, { p_bill_id: payload.bill_id });
       } catch {
         // RPC optional if view/client recalculates
       }
     } else {
       errMsg = error.message;
-      markPendingId(payload.payment_id, true);
+      markPendingId(cfg, payload.payment_id, true);
     }
   } catch (err: any) {
     errMsg = err?.message;
-    markPendingId(payload.payment_id, true);
+    markPendingId(cfg, payload.payment_id, true);
   }
 
   if (targetBill) {
-    const bRes = await savePurchaseBillRecord(targetBill, stateContext.bills, {
-      vendors: stateContext.vendors,
-      payments: nextPayments,
-      returns: stateContext.returns,
-      creditAdjustments: stateContext.creditAdjustments,
-    });
+    const bRes = await savePurchaseBillRecord(
+      targetBill,
+      stateContext.bills,
+      {
+        vendors: stateContext.vendors,
+        payments: nextPayments,
+        returns: stateContext.returns,
+        creditAdjustments: stateContext.creditAdjustments,
+      },
+      moduleKey
+    );
     nextBills = bRes.list;
   }
 
@@ -996,13 +1115,15 @@ export async function saveBillReturnRecord(
     vendors: BookVendor[];
     payments: BookBillPayment[];
     creditAdjustments: BookVendorCreditAdjustment[];
-  }
+  },
+  moduleKey: VendorModuleKey = 'books_vendor'
 ): Promise<{
   returns: BookBillReturn[];
   bills: BookPurchaseBill[];
   syncedToSupabase: boolean;
   error?: string;
 }> {
+  const cfg = getVendorDbConfig(moduleKey);
   const now = new Date().toISOString();
   const payload: BookBillReturn = {
     ...ret,
@@ -1016,39 +1137,44 @@ export async function saveBillReturnRecord(
     idx >= 0
       ? currentReturns.map((r, i) => (i === idx ? payload : r))
       : [payload, ...currentReturns];
-  writeLocal('book_bill_returns', nextReturns);
+  writeLocal(cfg, cfg.tables.returns, nextReturns);
 
   let synced = false;
   let errMsg: string | undefined;
 
   try {
-    const { error } = await supabase.from('book_bill_returns').upsert([payload as any]);
+    const { error } = await supabase.from(cfg.tables.returns).upsert([payload as any]);
     if (!error) {
       synced = true;
-      markPendingId(payload.return_id, false);
+      markPendingId(cfg, payload.return_id, false);
       try {
-        await supabase.rpc('recalculate_book_bill_totals', { p_bill_id: payload.bill_id });
+        await supabase.rpc(cfg.rpcRecalculate, { p_bill_id: payload.bill_id });
       } catch {
         // optional
       }
     } else {
       errMsg = error.message;
-      markPendingId(payload.return_id, true);
+      markPendingId(cfg, payload.return_id, true);
     }
   } catch (err: any) {
     errMsg = err?.message;
-    markPendingId(payload.return_id, true);
+    markPendingId(cfg, payload.return_id, true);
   }
 
   let nextBills = stateContext.bills;
   const targetBill = stateContext.bills.find((b) => b.bill_id === payload.bill_id);
   if (targetBill) {
-    const bRes = await savePurchaseBillRecord(targetBill, stateContext.bills, {
-      vendors: stateContext.vendors,
-      payments: stateContext.payments,
-      returns: nextReturns,
-      creditAdjustments: stateContext.creditAdjustments,
-    });
+    const bRes = await savePurchaseBillRecord(
+      targetBill,
+      stateContext.bills,
+      {
+        vendors: stateContext.vendors,
+        payments: stateContext.payments,
+        returns: nextReturns,
+        creditAdjustments: stateContext.creditAdjustments,
+      },
+      moduleKey
+    );
     nextBills = bRes.list;
   }
 
@@ -1064,32 +1190,38 @@ export async function deleteBillReturnRecord(
   bills?: BookPurchaseBill[];
   error?: string;
 }> {
+  const cfg = getVendorDbConfig(state.moduleKey);
   try {
     const { error } = await supabase
-      .from('book_bill_returns')
+      .from(cfg.tables.returns)
       .delete()
       .eq('return_id', ret.return_id);
     if (error && !isSchemaMissingError(error)) {
       return { ok: false, error: error.message };
     }
   } catch (err: any) {
-    return { ok: false, error: err?.message || 'Failed to delete book return.' };
+    return { ok: false, error: err?.message || 'Failed to delete return entry.' };
   }
 
   const nextReturns = state.returns.filter((r) => r.return_id !== ret.return_id);
-  writeLocal('book_bill_returns', nextReturns);
-  markDeletedId(ret.return_id);
-  purgeIdFromLegacyLocalKeys(ret.return_id, ['return_id']);
+  writeLocal(cfg, cfg.tables.returns, nextReturns);
+  markDeletedId(cfg, ret.return_id);
+  purgeIdFromLegacyLocalKeys(cfg, ret.return_id, ['return_id']);
 
   let nextBills = state.bills;
   const targetBill = state.bills.find((b) => b.bill_id === ret.bill_id);
   if (targetBill) {
-    const bRes = await savePurchaseBillRecord(targetBill, state.bills, {
-      vendors: state.vendors,
-      payments: state.payments,
-      returns: nextReturns,
-      creditAdjustments: state.creditAdjustments,
-    });
+    const bRes = await savePurchaseBillRecord(
+      targetBill,
+      state.bills,
+      {
+        vendors: state.vendors,
+        payments: state.payments,
+        returns: nextReturns,
+        creditAdjustments: state.creditAdjustments,
+      },
+      state.moduleKey
+    );
     nextBills = bRes.list;
   }
 
@@ -1104,13 +1236,15 @@ export async function saveCreditAdjustmentRecord(
     vendors: BookVendor[];
     payments: BookBillPayment[];
     returns: BookBillReturn[];
-  }
+  },
+  moduleKey: VendorModuleKey = 'books_vendor'
 ): Promise<{
   creditAdjustments: BookVendorCreditAdjustment[];
   bills: BookPurchaseBill[];
   syncedToSupabase: boolean;
   error?: string;
 }> {
+  const cfg = getVendorDbConfig(moduleKey);
   const payload: BookVendorCreditAdjustment = {
     ...adj,
     adjustment_id: adj.adjustment_id || generateUuid(),
@@ -1118,43 +1252,48 @@ export async function saveCreditAdjustmentRecord(
   };
 
   const nextAdjustments = [payload, ...currentAdjustments];
-  writeLocal('book_vendor_credit_adjustments', nextAdjustments);
+  writeLocal(cfg, cfg.tables.creditAdjustments, nextAdjustments);
 
   let synced = false;
   let errMsg: string | undefined;
 
   try {
     const { error } = await supabase
-      .from('book_vendor_credit_adjustments')
+      .from(cfg.tables.creditAdjustments)
       .upsert([payload as any]);
     if (!error) {
       synced = true;
-      markPendingId(payload.adjustment_id, false);
+      markPendingId(cfg, payload.adjustment_id, false);
       try {
-        await supabase.rpc('recalculate_book_bill_totals', { p_bill_id: payload.source_bill_id });
-        await supabase.rpc('recalculate_book_bill_totals', { p_bill_id: payload.target_bill_id });
+        await supabase.rpc(cfg.rpcRecalculate, { p_bill_id: payload.source_bill_id });
+        await supabase.rpc(cfg.rpcRecalculate, { p_bill_id: payload.target_bill_id });
       } catch {
         // optional
       }
     } else {
       errMsg = error.message;
-      markPendingId(payload.adjustment_id, true);
+      markPendingId(cfg, payload.adjustment_id, true);
     }
   } catch (err: any) {
     errMsg = err?.message;
-    markPendingId(payload.adjustment_id, true);
+    markPendingId(cfg, payload.adjustment_id, true);
   }
 
   let nextBills = [...stateContext.bills];
   for (const bId of [payload.source_bill_id, payload.target_bill_id]) {
     const b = nextBills.find((x) => x.bill_id === bId);
     if (b) {
-      const bRes = await savePurchaseBillRecord(b, nextBills, {
-        vendors: stateContext.vendors,
-        payments: stateContext.payments,
-        returns: stateContext.returns,
-        creditAdjustments: nextAdjustments,
-      });
+      const bRes = await savePurchaseBillRecord(
+        b,
+        nextBills,
+        {
+          vendors: stateContext.vendors,
+          payments: stateContext.payments,
+          returns: stateContext.returns,
+          creditAdjustments: nextAdjustments,
+        },
+        moduleKey
+      );
       nextBills = bRes.list;
     }
   }
@@ -1170,12 +1309,12 @@ export async function saveCreditAdjustmentRecord(
 export async function pushLocalBooksVendorToSupabase(
   state: BooksVendorState
 ): Promise<{ syncedCount: number; errors: string[] }> {
+  const cfg = getVendorDbConfig(state.moduleKey);
   const errors: string[] = [];
   let syncedCount = 0;
 
-  // Map local vendor_id -> canonical DB vendor_id (handles case-insensitive name matches cleanly)
   const vendorIdRemap = new Map<string, string>();
-  const { data: existingVendors } = await supabase.from('book_vendors').select('vendor_id, vendor_name');
+  const { data: existingVendors } = await supabase.from(cfg.tables.vendors).select('vendor_id, vendor_name');
   const existingByName = new Map<string, string>();
   const existingById = new Set<string>();
   if (Array.isArray(existingVendors)) {
@@ -1190,15 +1329,15 @@ export async function pushLocalBooksVendorToSupabase(
     const matchedDbId = !existingById.has(v.vendor_id) ? existingByName.get(normName) : undefined;
     if (matchedDbId && matchedDbId !== v.vendor_id) {
       vendorIdRemap.set(v.vendor_id, matchedDbId);
-      markPendingId(v.vendor_id, false);
+      markPendingId(cfg, v.vendor_id, false);
       continue;
     }
-    const { error } = await supabase.from('book_vendors').upsert([v as any]);
+    const { error } = await supabase.from(cfg.tables.vendors).upsert([v as any]);
     if (error) {
       errors.push(`Vendor ${v.vendor_name}: ${error.message}`);
     } else {
       syncedCount += 1;
-      markPendingId(v.vendor_id, false);
+      markPendingId(cfg, v.vendor_id, false);
     }
   }
 
@@ -1206,12 +1345,12 @@ export async function pushLocalBooksVendorToSupabase(
     const resolvedBill = vendorIdRemap.has(b.vendor_id)
       ? { ...b, vendor_id: vendorIdRemap.get(b.vendor_id)! }
       : b;
-    const { error } = await supabase.from('book_purchase_bills').upsert([resolvedBill as any]);
+    const { error } = await supabase.from(cfg.tables.bills).upsert([resolvedBill as any]);
     if (error) {
       errors.push(`Bill ${b.vendor_bill_no}: ${error.message}`);
     } else {
       syncedCount += 1;
-      markPendingId(b.bill_id, false);
+      markPendingId(cfg, b.bill_id, false);
     }
   }
 
@@ -1219,12 +1358,12 @@ export async function pushLocalBooksVendorToSupabase(
     const resolvedPay = vendorIdRemap.has(p.vendor_id)
       ? { ...p, vendor_id: vendorIdRemap.get(p.vendor_id)! }
       : p;
-    const { error } = await supabase.from('book_bill_payments').upsert([resolvedPay as any]);
+    const { error } = await supabase.from(cfg.tables.payments).upsert([resolvedPay as any]);
     if (error) {
       errors.push(`Payment ${p.payment_id}: ${error.message}`);
     } else {
       syncedCount += 1;
-      markPendingId(p.payment_id, false);
+      markPendingId(cfg, p.payment_id, false);
     }
   }
 
@@ -1232,12 +1371,12 @@ export async function pushLocalBooksVendorToSupabase(
     const resolvedRet = vendorIdRemap.has(r.vendor_id)
       ? { ...r, vendor_id: vendorIdRemap.get(r.vendor_id)! }
       : r;
-    const { error } = await supabase.from('book_bill_returns').upsert([resolvedRet as any]);
+    const { error } = await supabase.from(cfg.tables.returns).upsert([resolvedRet as any]);
     if (error) {
       errors.push(`Return ${r.return_id}: ${error.message}`);
     } else {
       syncedCount += 1;
-      markPendingId(r.return_id, false);
+      markPendingId(cfg, r.return_id, false);
     }
   }
 
@@ -1245,12 +1384,12 @@ export async function pushLocalBooksVendorToSupabase(
     const resolvedAdj = vendorIdRemap.has(a.vendor_id)
       ? { ...a, vendor_id: vendorIdRemap.get(a.vendor_id)! }
       : a;
-    const { error } = await supabase.from('book_vendor_credit_adjustments').upsert([resolvedAdj as any]);
+    const { error } = await supabase.from(cfg.tables.creditAdjustments).upsert([resolvedAdj as any]);
     if (error) {
       errors.push(`Credit Adjustment ${a.adjustment_id}: ${error.message}`);
     } else {
       syncedCount += 1;
-      markPendingId(a.adjustment_id, false);
+      markPendingId(cfg, a.adjustment_id, false);
     }
   }
 
@@ -1259,7 +1398,9 @@ export async function pushLocalBooksVendorToSupabase(
 
 export async function uploadBooksVendorAttachment(
   file: File,
-  folder: 'bills' | 'payments' | 'returns'
+  folder: 'bills' | 'payments' | 'returns',
+  moduleKey: VendorModuleKey = 'books_vendor'
 ): Promise<string> {
-  return await uploadToSupabaseStorage(file, file.name, `books_vendor/${folder}`);
+  const cfg = getVendorDbConfig(moduleKey);
+  return await uploadToSupabaseStorage(file, file.name, `${cfg.storageFolder}/${folder}`);
 }

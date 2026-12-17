@@ -197,6 +197,53 @@ export const TABLE_KNOWN_COLUMNS: Record<string, string[]> = {
     'appraisal_cycle', 'new_designation', 'status', 'approved_by', 'remarks',
     'applied_to_master', 'applied_at', 'created_at', 'updated_at'
   ],
+  schools: [
+    'id', 'name', 'code', 'email', 'phone', 'address', 'city', 'state', 'pincode', 'created_at'
+  ],
+  expense_master: [
+    'expense_id', 'expense_date', 'expense_category', 'description', 'amount', 'payment_mode',
+    'vendor_id', 'vendor_name', 'approved_by', 'status', 'remarks', 'created_at', 'updated_at'
+  ],
+  salary_slip: [
+    'slip_id', 'emp_id', 'employee_name', 'month', 'year', 'basic_salary', 'hra', 'da',
+    'other_allowances', 'gross_salary', 'pf_deduction', 'esi_deduction', 'tds',
+    'other_deductions', 'total_deductions', 'net_salary', 'payment_date', 'payment_mode',
+    'status', 'created_at'
+  ],
+  asset_master: [
+    'asset_id', 'asset_code', 'asset_name', 'asset_category', 'asset_type', 'brand', 'model',
+    'serial_number', 'purchase_date', 'purchase_price', 'current_value', 'condition', 'status',
+    'assigned_to', 'warranty_expiry', 'vendor_name', 'remarks', 'is_active', 'created_at', 'updated_at'
+  ],
+  inventory_master: [
+    'item_id', 'item_code', 'item_name', 'item_category', 'item_sub_category', 'description',
+    'unit', 'current_stock', 'minimum_stock', 'maximum_stock', 'unit_cost', 'vendor_id',
+    'last_purchase_date', 'expiry_date', 'is_consumable', 'is_active', 'created_at', 'updated_at'
+  ],
+  warning_letter: [
+    'letter_id', 'emp_id', 'employee_name', 'issue_date', 'warning_type', 'subject',
+    'description', 'issued_by', 'acknowledged', 'status', 'created_at', 'updated_at'
+  ],
+  assignments_master: [
+    'assignment_id', 'class_name', 'subject', 'title', 'description', 'assigned_by',
+    'assigned_date', 'due_date', 'attachment_url', 'status', 'created_at', 'updated_at'
+  ],
+  student_attendance: [
+    'attendance_id', 'student_id', 'student_name', 'class_name', 'attendance_date',
+    'status', 'remarks', 'marked_by', 'created_at'
+  ],
+  employee_attendance: [
+    'attendance_id', 'employee_name', 'attendance_date', 'check_in_time', 'check_out_time',
+    'status', 'remarks', 'created_at'
+  ],
+  employee_document: [
+    'doc_id', 'emp_id', 'employee_name', 'employee_designation', 'employee_department',
+    'doc_type', 'file_url', 'is_verified', 'remarks', 'created_at'
+  ],
+  userlog_master: [
+    'log_id', 'user_id', 'username', 'action', 'module', 'status', 'error_message',
+    'device_info', 'browser', 'created_at'
+  ],
   offer_letter: [
     'offer_id', 'offer_type', 'candidate_name', 'phone', 'address', 'designation',
     'joining_date', 'offer_date', 'offer_month', 'offer_year', 'basic_salary',
@@ -349,6 +396,30 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
     }
   }
 
+  // Special preservation for expense_master extended metadata (subcategory, academic_year, voucher_no, paid_to, bill_no, attachment_url, recorded_by, notes) packed cleanly into remarks
+  if (tableName === 'expense_master') {
+    let expMeta: Record<string, any> = {}
+    const existingRemarks = record.remarks
+    if (existingRemarks && typeof existingRemarks === 'string' && existingRemarks.trim().startsWith('{')) {
+      try {
+        expMeta = JSON.parse(existingRemarks)
+      } catch {}
+    } else if (existingRemarks && typeof existingRemarks === 'string' && existingRemarks.trim()) {
+      expMeta.notes = existingRemarks.trim()
+    }
+    if (record.notes !== undefined) expMeta.notes = record.notes || ''
+    if (record.expense_subcategory !== undefined) expMeta.expense_subcategory = record.expense_subcategory || ''
+    if (record.academic_year !== undefined) expMeta.academic_year = record.academic_year || ''
+    if (record.voucher_no !== undefined) expMeta.voucher_no = record.voucher_no || ''
+    if (record.paid_to !== undefined) expMeta.paid_to = record.paid_to || ''
+    if (record.bill_no !== undefined) expMeta.bill_no = record.bill_no || ''
+    if (record.attachment_url !== undefined) expMeta.attachment_url = record.attachment_url || ''
+    if (record.recorded_by !== undefined) expMeta.recorded_by = record.recorded_by || ''
+    if (Object.keys(expMeta).length > 0) {
+      clean.remarks = JSON.stringify(expMeta)
+    }
+  }
+
   // Special preservation and normalization for user_master module permissions
   if (tableName === 'user_master') {
     const rawMod = record.allowed_modules !== undefined ? record.allowed_modules : record.active_module
@@ -407,15 +478,39 @@ export function sanitizePayload(record: Record<string, any>, tableName?: string)
     if (knownCols && !knownCols.has(key)) {
       continue
     }
-    // If key ends with _id or is id and is non-empty string but not a valid UUID format, remove it so Postgres auto-generates UUID
-    if ((key.endsWith('_id') || key === 'id') && record[key] && typeof record[key] === 'string' && !isUUID(record[key])) {
-      continue
+    // If key ends with _id or is id: coerce empty strings to null, and strip invalid non-UUID strings so PostgreSQL UUID columns never throw 22P02
+    if (key.endsWith('_id') || key === 'id') {
+      if (record[key] === '' || record[key] === null || record[key] === undefined) {
+        if (key === 'vendor_id' || key === 'student_id' || key === 'emp_id' || key === 'class_id' || key === 'head_id' || key === 'user_id') {
+          clean[key] = null
+        }
+        continue
+      }
+      if (typeof record[key] === 'string' && !isUUID(record[key])) {
+        continue
+      }
+    }
+    // Enforce varchar limits cleanly for expense_master so inserts/updates never fail
+    if (tableName === 'expense_master' && typeof record[key] === 'string') {
+      const trimmed = record[key].trim()
+      if (key === 'expense_category') {
+        clean[key] = trimmed ? trimmed.slice(0, 80) : null
+        continue
+      }
+      if (key === 'payment_mode' || key === 'status') {
+        clean[key] = trimmed ? trimmed.slice(0, 30) : null
+        continue
+      }
+      if (key === 'vendor_name' || key === 'approved_by') {
+        clean[key] = trimmed ? trimmed.slice(0, 200) : null
+        continue
+      }
     }
     // Do not overwrite document_url if already packed with parent photos
     if (key === 'document_url' && clean.document_url) {
       continue
     }
-    // Do not overwrite remarks if already packed with fees_collection metadata JSON
+    // Do not overwrite remarks if already packed with metadata JSON
     if (key === 'remarks' && clean.remarks) {
       continue
     }
@@ -678,7 +773,12 @@ export async function saveSupabaseRecord(
       record.student_status = statusStr
       record.is_active = !isInactive
     }
-    record.updated_at = new Date().toISOString()
+    const knownCols = TABLE_KNOWN_COLUMNS[tableName]
+    if (!knownCols || knownCols.includes('updated_at')) {
+      record.updated_at = new Date().toISOString()
+    } else {
+      delete record.updated_at
+    }
 
     let resError: string | null = null
     let resData: any = null
@@ -910,12 +1010,55 @@ export async function saveSupabaseRecord(
         else resData = upsertRes.data?.[0]
       }
     } else {
-      const upsertRes = await resilientUpsert(tableName, [record])
-      if (upsertRes.error) resError = upsertRes.error.message
-      else {
-        resData = upsertRes.data?.[0]
-        if (upsertRes.strippedColumns?.length) {
-          return { success: true, data: resData, strippedColumns: upsertRes.strippedColumns }
+      const pkByTable: Record<string, string> = {
+        expense_master: 'expense_id',
+        income_master: 'income_id',
+        asset_master: 'asset_id',
+        inventory_master: 'item_id',
+        department_master: 'department_id',
+        class_master: 'class_id',
+        subject_master: 'subject_id',
+        vendor_master: 'vendor_id',
+        fees_structure: 'fee_struct_id',
+        income_head_master: 'head_id',
+        leave_application: 'leave_app_id',
+        leave_balance: 'balance_id',
+        leave_ledger: 'ledger_id',
+        warning_letter: 'letter_id',
+        salary_slip: 'slip_id',
+        assignments_master: 'assignment_id',
+        notice_automation: 'notice_id',
+        employee_document: 'doc_id',
+        teacher_idcard: 'card_id',
+        student_idcard: 'card_id',
+        escort_card: 'card_id',
+      }
+      const pkCol = pkByTable[tableName]
+      if (pkCol && record[pkCol] && isUUID(record[pkCol])) {
+        const updateRes = await resilientUpdate(tableName, record, pkCol, record[pkCol])
+        if (!updateRes.error && updateRes.data && updateRes.data.length > 0) {
+          resData = updateRes.data[0]
+          if (updateRes.strippedColumns?.length) {
+            return { success: true, data: resData, strippedColumns: updateRes.strippedColumns }
+          }
+        } else {
+          const upsertRes = await resilientUpsert(tableName, [record])
+          if (upsertRes.error) resError = upsertRes.error.message
+          else {
+            resData = upsertRes.data?.[0]
+            if (upsertRes.strippedColumns?.length) {
+              return { success: true, data: resData, strippedColumns: upsertRes.strippedColumns }
+            }
+          }
+        }
+      } else {
+        const upsertRes = await resilientUpsert(tableName, [record])
+        if (upsertRes.error) resError = upsertRes.error.message
+        else {
+          resData = upsertRes.data?.[0]
+          if (upsertRes.strippedColumns?.length) {
+            return { success: true, data: resData, strippedColumns: upsertRes.strippedColumns }
+          }
         }
       }
     }
@@ -1363,6 +1506,24 @@ export async function fetchCollectionData<T = any>(collectionName: string): Prom
         row.income_category = 'Fee Income'
       }
     }
+    if (collectionName === 'expense_master') {
+      if (row.remarks && typeof row.remarks === 'string' && row.remarks.trim().startsWith('{')) {
+        try {
+          const meta = JSON.parse(row.remarks)
+          if (meta.expense_subcategory !== undefined && !row.expense_subcategory) row.expense_subcategory = meta.expense_subcategory
+          if (meta.academic_year !== undefined && !row.academic_year) row.academic_year = meta.academic_year
+          if (meta.voucher_no !== undefined && !row.voucher_no) row.voucher_no = meta.voucher_no
+          if (meta.paid_to !== undefined && !row.paid_to) row.paid_to = meta.paid_to
+          if (meta.bill_no !== undefined && !row.bill_no) row.bill_no = meta.bill_no
+          if (meta.attachment_url !== undefined && !row.attachment_url) row.attachment_url = meta.attachment_url
+          if (meta.recorded_by !== undefined && !row.recorded_by) row.recorded_by = meta.recorded_by
+          if (meta.notes !== undefined && row.notes === undefined) row.notes = meta.notes
+        } catch {}
+      }
+      if (!row.expense_category) {
+        row.expense_category = 'Miscellaneous & Contingency'
+      }
+    }
     if (collectionName === 'user_master') {
       const parsedMods = normalizeUserModules(row)
       row.allowed_modules = parsedMods
@@ -1731,7 +1892,10 @@ export async function saveDocument(
     
     const objToSave: Record<string, any> = {
       ...data,
-      updated_at: new Date().toISOString()
+    }
+    const knownColsSave = TABLE_KNOWN_COLUMNS[collectionName]
+    if (!knownColsSave || knownColsSave.includes('updated_at')) {
+      objToSave.updated_at = new Date().toISOString()
     }
 
     if (docId) {
@@ -1782,6 +1946,14 @@ export async function saveDocument(
         const raw = localStorage.getItem(cacheKey)
         const list: any[] = raw ? JSON.parse(raw) : []
         const savedRecord = { ...data, ...(res.data || {}) }
+        if (collectionName === 'expense_master') {
+          if (res.data?.remarks && typeof res.data.remarks === 'string' && res.data.remarks.trim().startsWith('{')) {
+            try {
+              const meta = JSON.parse(res.data.remarks)
+              Object.assign(savedRecord, meta)
+            } catch {}
+          }
+        }
         if (collectionName === 'user_master') {
           const uMods = normalizeUserModules(savedRecord)
           savedRecord.allowed_modules = uMods

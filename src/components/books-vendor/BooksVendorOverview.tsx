@@ -37,6 +37,7 @@ export default function BooksVendorOverview({
   onQuickAddBill,
   onOpenVendorLedger,
 }: BooksVendorOverviewProps) {
+  const isOther = state.moduleKey === 'other_vendor';
   const [selectedVendorId, setSelectedVendorId] = useState<string>('');
   const [testResults, setTestResults] = useState<AcceptanceTestResult[] | null>(null);
 
@@ -82,7 +83,8 @@ export default function BooksVendorOverview({
   );
 
   const handleExportSummaryXlsx = async () => {
-    await exportToXlsx(`Books_Vendor_Summary_${academicYear || 'All'}.xlsx`, [
+    const filePrefix = isOther ? 'Other_Vendor_Summary' : 'Books_Vendor_Summary';
+    await exportToXlsx(`${filePrefix}_${academicYear || 'All'}.xlsx`, [
       {
         name: 'Vendor Summary',
         headers: [
@@ -124,8 +126,9 @@ export default function BooksVendorOverview({
   };
 
   const handleExportSummaryCsv = () => {
+    const filePrefix = isOther ? 'Other_Vendor_Summary' : 'Books_Vendor_Summary';
     exportToCsv(
-      `Books_Vendor_Summary_${academicYear || 'All'}.csv`,
+      `${filePrefix}_${academicYear || 'All'}.csv`,
       [
         'Vendor Code',
         'Vendor Name',
@@ -255,7 +258,9 @@ export default function BooksVendorOverview({
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-          <div className="text-[11px] font-semibold text-slate-500">Total Book Return Amount</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            {isOther ? 'Total Goods Return Amount' : 'Total Book Return Amount'}
+          </div>
           <div className="mt-1 text-xl font-extrabold text-indigo-700 tabular-nums">
             {formatINR(kpis.totalReturnAmount)}
           </div>

@@ -1,9 +1,18 @@
+export type VendorModuleKey = 'books_vendor' | 'other_vendor';
+
 export type BookVendorType =
   | 'Publisher'
   | 'Distributor'
   | 'Wholesaler'
   | 'Retailer'
   | 'Authorized Dealer'
+  | 'Exercise Books'
+  | 'Stationery'
+  | 'Uniforms'
+  | 'Printing'
+  | 'Furniture'
+  | 'IT & Lab'
+  | 'Maintenance'
   | 'Other Supplier';
 
 export type PaymentModeOption =
@@ -236,6 +245,8 @@ export interface VendorLedgerRow {
     | 'Payment Reversed'
     | 'Book Return (Approved)'
     | 'Book Return (Pending)'
+    | 'Goods Return (Approved)'
+    | 'Goods Return (Pending)'
     | 'Credit Adjustment';
   bill_id: string;
   reference_no: string;

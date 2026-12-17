@@ -7,6 +7,7 @@ import {
   BookVendor,
   ComputedBillSummary,
   VendorLedgerRow,
+  VendorModuleKey,
 } from '../../lib/booksVendorTypes';
 
 export type PrintDocPayload =
@@ -31,17 +32,21 @@ export type PrintDocPayload =
 
 export default function BooksVendorPrintModal({
   doc,
+  moduleKey = 'books_vendor',
   onClose,
 }: {
   doc: PrintDocPayload | null;
+  moduleKey?: VendorModuleKey;
   onClose: () => void;
 }) {
   if (!doc) return null;
 
+  const isOther = moduleKey === 'other_vendor';
+
   const titleMap: Record<PrintDocPayload['type'], string> = {
     bill: 'Purchase Bill & Payment Summary',
     payment: 'Installment Payment Voucher',
-    return: 'Book Return & Credit Note',
+    return: isOther ? 'Goods Return & Credit Note' : 'Book Return & Credit Note',
     ledger: 'Vendor Account Ledger Statement',
     report: doc.type === 'report' ? doc.title : 'Financial Report',
   };
@@ -85,7 +90,7 @@ export default function BooksVendorPrintModal({
                 ST. JOHN&apos;S ENGLISH SCHOOL
               </h1>
               <p className="mt-0.5 text-xs text-slate-600">
-                Books Vendor Accounts Department · Dankuni, Hooghly, West Bengal 712311
+                {isOther ? 'Other Vendor Accounts Department' : 'Books Vendor Accounts Department'} · Dankuni, Hooghly, West Bengal 712311
               </p>
               <p className="text-xs text-slate-500">
                 Email: st.jjohnsenglishschool@gmail.com · Phone: +91 96743 68297
@@ -212,7 +217,7 @@ export default function BooksVendorPrintModal({
               {doc.summary.returns.length > 0 && (
                 <div>
                   <h4 className="mb-2 font-bold uppercase tracking-wider text-slate-600">
-                    Book Returns ({doc.summary.returns.length})
+                    {isOther ? 'Goods Returns' : 'Book Returns'} ({doc.summary.returns.length})
                   </h4>
                   <table className="w-full border-collapse">
                     <thead>

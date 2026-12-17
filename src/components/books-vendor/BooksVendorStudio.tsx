@@ -14,12 +14,13 @@ import {
 import { ACADEMIC_YEAR_OPTIONS, getCurrentAcademicYear } from '../../lib/academicYear';
 import {
   BooksVendorState,
-  EMPTY_BOOKS_VENDOR_STATE,
+  createEmptyVendorState,
   loadAllBooksVendorData,
   pushLocalBooksVendorToSupabase,
 } from '../../lib/booksVendorDb';
 import { computeAllBillSummaries } from '../../lib/booksVendorEngine';
-import { SUPABASE_BOOKS_VENDOR_SQL } from '../../lib/booksVendorSql';
+import { getVendorSqlBundle } from '../../lib/booksVendorSql';
+import { VendorModuleKey } from '../../lib/booksVendorTypes';
 import BooksVendorOverview from './BooksVendorOverview';
 import BooksVendorPrintModal, { PrintDocPayload } from './BooksVendorPrintModal';
 import LedgerAndReportsTab from './LedgerAndReportsTab';
@@ -68,11 +69,17 @@ function resolveCurrentSessionUser(propUser: unknown): SessionUserLike | null {
 export default function BooksVendorStudio({
   setToast,
   currentUser,
+  moduleKey = 'books_vendor',
 }: {
   setToast: (msg: string) => void;
   currentUser?: unknown;
+  moduleKey?: VendorModuleKey;
 }) {
-  const [state, setState] = useState<BooksVendorState>(EMPTY_BOOKS_VENDOR_STATE);
+  const isOther = moduleKey === 'other_vendor';
+  const moduleLabel = isOther ? 'Other Vendor' : 'Books Vendor';
+  const sqlBundle = useMemo(() => getVendorSqlBundle(moduleKey), [moduleKey]);
+
+  const [state, setState] = useState<BooksVendorState>(() => createEmptyVendorState(moduleKey));
   const [loading, setLoading] = useState(true);
   const [academicYear, setAcademicYear] = useState<string>(() => getCurrentAcademicYear());
   const [activeTab, setActiveTab] = useState<MainTab>('overview');
@@ -101,28 +108,28 @@ export default function BooksVendorStudio({
     async (showToast = false) => {
       setLoading(true);
       try {
-        let bvData = await loadAllBooksVendorData();
+        let bvData = await loadAllBooksVendorData(moduleKey);
         // If schema is now ready and locally saved / recovered records exist that are not yet in Supabase, push them automatically
         if (bvData.schemaReady && bvData.pendingSyncCount > 0) {
           const pushRes = await pushLocalBooksVendorToSupabase(bvData);
           if (pushRes.errors.length > 0) {
             setToast(`Partial sync to Supabase: ${pushRes.errors[0]}`);
           } else if (pushRes.syncedCount > 0) {
-            bvData = await loadAllBooksVendorData();
+            bvData = await loadAllBooksVendorData(moduleKey);
             setToast(`Synced ${pushRes.syncedCount} local record(s) to Supabase.`);
           }
         }
         setState(bvData);
         if (showToast) {
-          setToast('Books Vendor data synchronized.');
+          setToast(`${moduleLabel} data synchronized.`);
         }
       } catch {
-        setToast('Failed to load Books Vendor data.');
+        setToast(`Failed to load ${moduleLabel} data.`);
       } finally {
         setLoading(false);
       }
     },
-    [setToast]
+    [setToast, moduleKey, moduleLabel]
   );
 
   useEffect(() => {
@@ -168,10 +175,10 @@ export default function BooksVendorStudio({
 
   const handleCopyMigrationSql = async () => {
     try {
-      await navigator.clipboard.writeText(SUPABASE_BOOKS_VENDOR_SQL);
-      setToast('Supabase SQL migration snippet copied to clipboard.');
+      await navigator.clipboard.writeText(sqlBundle.sql);
+      setToast(`${moduleLabel} Supabase SQL script copied to clipboard.`);
     } catch {
-      setToast('Open supabase/migrations/202612160001_books_vendor_simplification.sql to copy SQL.');
+      setToast(`Open ${sqlBundle.migrationPath} to copy SQL.`);
     }
   };
 
@@ -188,13 +195,21 @@ export default function BooksVendorStudio({
       {/* Studio Hero Header matching Portal Theme */}
       <div className="module-hero bv-studio-hero">
         <div className="hero-left">
-          <span className="overline">FINANCE · BOOKS VENDOR ACCOUNTS</span>
+          <span className="overline">
+            {isOther ? 'FINANCE · OTHER VENDOR ACCOUNTS' : 'FINANCE · BOOKS VENDOR ACCOUNTS'}
+          </span>
           <div className="hero-title-row">
-            <h1>Books Vendor Purchase &amp; Payment Register</h1>
+            <h1>
+              {isOther
+                ? 'Other Vendor Purchase & Payment Register'
+                : 'Books Vendor Purchase & Payment Register'}
+            </h1>
             <span className="count-badge">{billSummaries.length} Bills</span>
           </div>
           <p>
-            Vendor Master · Bill-wise Purchase Register · Installment Payments · Book Returns · Credit Adjustment &amp; Ledger Reports
+            {isOther
+              ? 'Exercise Books, Stationery & General Suppliers · Bill-wise Purchase Register · Installment Payments · Goods Returns · Credit Adjustment & Ledger Reports'
+              : 'Vendor Master · Bill-wise Purchase Register · Installment Payments · Book Returns · Credit Adjustment & Ledger Reports'}
           </p>
         </div>
 
@@ -314,7 +329,7 @@ export default function BooksVendorStudio({
       {/* Main Content Area */}
       {loading && state.vendors.length === 0 && state.bills.length === 0 ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-xs text-slate-500">
-          Loading Books Vendor Purchase &amp; Payment Register...
+          Loading {moduleLabel} Purchase &amp; Payment Register...
         </div>
       ) : (
         <>
@@ -389,7 +404,7 @@ export default function BooksVendorStudio({
       )}
 
       {/* Printable Statements / Vouchers Modal */}
-      <BooksVendorPrintModal doc={printDoc} onClose={() => setPrintDoc(null)} />
+      <BooksVendorPrintModal doc={printDoc} moduleKey={moduleKey} onClose={() => setPrintDoc(null)} />
 
       {/* Standalone Supabase SQL Viewer Modal */}
       {sqlModalOpen && (
@@ -404,10 +419,10 @@ export default function BooksVendorStudio({
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Supabase Books Vendor Standalone SQL
+                  Supabase {moduleLabel} Standalone SQL
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Clear any old script in Supabase SQL Editor, paste this full script (~440 lines starting with CREATE TABLE IF NOT EXISTS public.book_vendors), run it, then click Sync above.
+                  Clear any old script in Supabase SQL Editor, paste this full script (starting with CREATE TABLE IF NOT EXISTS {sqlBundle.primaryTable}), run it, then click Sync above.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -424,7 +439,7 @@ export default function BooksVendorStudio({
               </div>
             </div>
             <pre className="flex-1 overflow-auto bg-slate-950 p-4 font-mono text-[11px] text-emerald-300">
-              {SUPABASE_BOOKS_VENDOR_SQL}
+              {sqlBundle.sql}
             </pre>
           </div>
         </div>

@@ -14,6 +14,7 @@ import {
 import { fetchCollectionData } from '../../lib/supabase';
 import { ACADEMIC_YEAR_OPTIONS, getCurrentAcademicYear } from '../../lib/academicYear';
 import { loadAllBooksVendorData } from '../../lib/booksVendorDb';
+import { computeAllBillSummaries, computeVendorSummaries } from '../../lib/booksVendorEngine';
 import { ACADEMIC_MONTHS } from '../fee-collection/constants';
 import {
   computeStudentFinancialLedger,
@@ -99,6 +100,7 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
     assets: Array<Record<string, any>>;
     inventory: Array<Record<string, any>>;
     booksVendor: Awaited<ReturnType<typeof loadAllBooksVendorData>> | null;
+    otherVendor: Awaited<ReturnType<typeof loadAllBooksVendorData>> | null;
   }>({
     students: [],
     employees: [],
@@ -114,6 +116,7 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
     assets: [],
     inventory: [],
     booksVendor: null,
+    otherVendor: null,
   });
 
   const loadAll = useCallback(async () => {
@@ -134,6 +137,7 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
         assets,
         inventory,
         booksVendor,
+        otherVendor,
       ] = await Promise.all([
         fetchCollectionData('student_master'),
         fetchCollectionData('employee_master'),
@@ -148,7 +152,8 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
         fetchCollectionData('leave_balance'),
         fetchCollectionData('asset_master'),
         fetchCollectionData('inventory_master'),
-        loadAllBooksVendorData().catch(() => null),
+        loadAllBooksVendorData('books_vendor').catch(() => null),
+        loadAllBooksVendorData('other_vendor').catch(() => null),
       ]);
 
       setData({
@@ -166,6 +171,7 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
         assets: Array.isArray(assets) ? assets : [],
         inventory: Array.isArray(inventory) ? inventory : [],
         booksVendor,
+        otherVendor,
       });
     } catch {
       setToast('Error refreshing comprehensive reports');
@@ -271,12 +277,20 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
       );
       const salarySum = mSalary.reduce((s, r) => s + Number(r.net_salary ?? r.gross_salary ?? 0), 0);
 
-      const mBooksPaid = (data.booksVendor?.payments || []).filter(
+      const allVendorPayments = [
+        ...(data.booksVendor?.payments || []).map((p) => ({ ...p, _stream: 'Books Vendor (-)' })),
+        ...(data.otherVendor?.payments || []).map((p) => ({ ...p, _stream: 'Other Vendor (-)' })),
+      ];
+      const mBooksPaid = allVendorPayments.filter(
         (p) =>
+          p.status === 'Completed' &&
           sessionMatch(p.payment_date, p.academic_year) &&
           resolveMonthName(p.payment_date) === monthName
       );
-      const booksPaidSum = mBooksPaid.reduce((s, p) => s + Number(p.amount_paid || 0), 0);
+      const booksPaidSum = mBooksPaid.reduce(
+        (s, p) => s + Number((p as any).payment_amount ?? (p as any).amount_paid ?? 0),
+        0
+      );
 
       const totalOutflow = expenseSum + salarySum + booksPaidSum;
       const netCashFlow = totalIncome - totalOutflow;
@@ -626,21 +640,56 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
       });
   }, [data.employees]);
 
-  // 5. BOOKS VENDOR, ASSETS & INVENTORY
+  // 5. BOOKS VENDOR, OTHER VENDOR, ASSETS & INVENTORY
   const booksSummary = useMemo(() => {
     const bv = data.booksVendor;
     if (!bv) return [];
-    return (bv.vendors || []).map((v) => {
-      const bills = (bv.bills || []).filter((b) => b.vendor_id === v.vendor_id && b.status !== 'cancelled');
-      const pays = (bv.payments || []).filter((p) => p.vendor_id === v.vendor_id);
-      const rets = (bv.returns || []).filter((r) => r.vendor_id === v.vendor_id && r.approval_status === 'approved');
-      const netBilled = bills.reduce((s, b) => s + Number(b.net_payable || 0), 0);
-      const paid = pays.reduce((s, p) => s + Number(p.amount_paid || 0), 0);
-      const retCredit = rets.reduce((s, r) => s + Number(r.total_return_value || 0), 0);
-      const payable = Math.max(0, netBilled - paid - retCredit);
-      return { vendor: v, billCount: bills.length, netBilled, paid, retCredit, payable, bills };
+    const billSummaries = computeAllBillSummaries({
+      bills: bv.bills || [],
+      vendors: bv.vendors || [],
+      payments: bv.payments || [],
+      returns: bv.returns || [],
+      creditAdjustments: bv.creditAdjustments || [],
     });
+    const vendorRows = computeVendorSummaries({
+      vendors: bv.vendors || [],
+      billSummaries,
+    });
+    return vendorRows.map((vr) => ({
+      vendor: vr.vendor,
+      billCount: vr.totalBills,
+      netBilled: vr.netPurchase,
+      paid: vr.totalPayments,
+      retCredit: vr.returnAmount,
+      payable: vr.netOutstanding,
+      bills: billSummaries.filter((b) => b.vendor_id === vr.vendor.vendor_id),
+    }));
   }, [data.booksVendor]);
+
+  const otherVendorSummary = useMemo(() => {
+    const ov = data.otherVendor;
+    if (!ov) return [];
+    const billSummaries = computeAllBillSummaries({
+      bills: ov.bills || [],
+      vendors: ov.vendors || [],
+      payments: ov.payments || [],
+      returns: ov.returns || [],
+      creditAdjustments: ov.creditAdjustments || [],
+    });
+    const vendorRows = computeVendorSummaries({
+      vendors: ov.vendors || [],
+      billSummaries,
+    });
+    return vendorRows.map((vr) => ({
+      vendor: vr.vendor,
+      billCount: vr.totalBills,
+      netBilled: vr.netPurchase,
+      paid: vr.totalPayments,
+      retCredit: vr.returnAmount,
+      payable: vr.netOutstanding,
+      bills: billSummaries.filter((b) => b.vendor_id === vr.vendor.vendor_id),
+    }));
+  }, [data.otherVendor]);
 
   // Export CSV for currently active tab
   const handleExportActiveTabCsv = () => {
@@ -720,6 +769,14 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
         [
           ...booksSummary.map((b) => [
             'Books Vendor',
+            b.vendor.vendor_name,
+            b.vendor.vendor_code || '',
+            b.billCount,
+            b.netBilled,
+            `Payable: ${b.payable}`,
+          ]),
+          ...otherVendorSummary.map((b) => [
+            'Other Vendor',
             b.vendor.vendor_name,
             b.vendor.vendor_code || '',
             b.billCount,
@@ -995,7 +1052,7 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
                     <th>Pending Expectancy</th>
                     <th>Expenses</th>
                     <th>Payroll Salary</th>
-                    <th>Books Paid</th>
+                    <th>Vendor Payments</th>
                     <th>Net Cash Flow</th>
                     <th className="no-print">Details</th>
                   </tr>
@@ -1037,7 +1094,7 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
                               'Expense (-)',
                               e.expense_date || '',
                               e.voucher_no || e.expense_id || '',
-                              `${e.paid_to || ''} — ${e.expense_category || ''}`,
+                              `${e.paid_to || e.vendor_name || ''} — ${e.expense_category || ''}${e.expense_subcategory ? ` / ${e.expense_subcategory}` : ''}`,
                               e.payment_mode || 'Cash',
                               -Number(e.amount || 0),
                             ]),
@@ -1050,12 +1107,12 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
                               -Number(s.net_salary ?? s.gross_salary ?? 0),
                             ]),
                             ...row.mBooksPaid.map((b) => [
-                              'Books Vendor (-)',
+                              (b as any)._stream || 'Vendor (-)',
                               b.payment_date || '',
                               b.bill_number || b.payment_id || '',
-                              b.vendor_name || b.vendor_id || 'Books Vendor',
+                              b.vendor_name || b.vendor_id || 'Vendor Payment',
                               b.payment_mode || 'Bank',
-                              -Number(b.amount_paid || 0),
+                              -Number((b as any).payment_amount ?? (b as any).amount_paid ?? 0),
                             ]),
                           ],
                         })
@@ -1599,14 +1656,89 @@ export default function ReportsStudio({ setToast, onNavigate }: ReportsStudioPro
                               title: `${b.vendor.vendor_name} — Purchase Bills`,
                               subtitle: `Net Billed: ${formatInr(b.netBilled)} · Paid: ${formatInr(b.paid)} · Payable: ${formatInr(b.payable)}`,
                               filename: `Books_Vendor_${b.vendor.vendor_code || b.vendor.vendor_id}.csv`,
-                              headers: ['Bill Number', 'Bill Date', 'Due Date', 'Gross Amount', 'Discount', 'Net Payable', 'Status'],
+                              headers: ['Bill Number', 'Bill Date', 'Gross Amount', 'Discount', 'Net Bill', 'Paid', 'Due / Credit', 'Status'],
                               rows: b.bills.map((bill) => [
                                 bill.bill_number,
                                 bill.bill_date,
-                                bill.due_date || '—',
                                 bill.gross_amount,
                                 bill.discount_amount,
-                                bill.net_payable,
+                                bill.net_bill_amount,
+                                bill.total_payment,
+                                bill.due_amount,
+                                bill.status,
+                              ]),
+                            })
+                          }
+                        >
+                          <td style={{ fontWeight: 700 }}>{b.vendor.vendor_name}</td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums' }}>{b.billCount}</td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums' }}>{formatInr(b.netBilled)}</td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums', color: '#15803d', fontWeight: 600 }}>{formatInr(b.paid)}</td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums' }}>{formatInr(b.retCredit)}</td>
+                          <td style={{ fontVariantNumeric: 'tabular-nums', color: b.payable > 0 ? '#c2410c' : '#15803d', fontWeight: 700 }}>{formatInr(b.payable)}</td>
+                          <td className="no-print">
+                            <span style={{ color: '#1d4ed8', fontWeight: 600, fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                              Bills <ChevronRight size={13} />
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="data-card">
+              <div style={{ padding: '14px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>
+                  Other Vendor Procurement, Payments &amp; Payable Summary
+                </h2>
+                {onNavigate && (
+                  <button type="button" className="btn-secondary no-print" onClick={() => onNavigate('other_vendor')}>
+                    Open Other Vendor
+                  </button>
+                )}
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Vendor Name</th>
+                      <th>Bills</th>
+                      <th>Net Billed</th>
+                      <th>Payments Made</th>
+                      <th>Approved Returns</th>
+                      <th>Outstanding Payable</th>
+                      <th className="no-print">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {otherVendorSummary.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} style={{ textAlign: 'center', padding: '20px', color: '#64748b' }}>
+                          No Other Vendor records created yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      otherVendorSummary.map((b) => (
+                        <tr
+                          key={b.vendor.vendor_id}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() =>
+                            setDrilldown({
+                              title: `${b.vendor.vendor_name} — Purchase Bills`,
+                              subtitle: `Net Billed: ${formatInr(b.netBilled)} · Paid: ${formatInr(b.paid)} · Payable: ${formatInr(b.payable)}`,
+                              filename: `Other_Vendor_${b.vendor.vendor_code || b.vendor.vendor_id}.csv`,
+                              headers: ['Bill Number', 'Bill Date', 'Gross Amount', 'Discount', 'Net Bill', 'Paid', 'Due / Credit', 'Status'],
+                              rows: b.bills.map((bill) => [
+                                bill.bill_number,
+                                bill.bill_date,
+                                bill.gross_amount,
+                                bill.discount_amount,
+                                bill.net_bill_amount,
+                                bill.total_payment,
+                                bill.due_amount,
                                 bill.status,
                               ]),
                             })

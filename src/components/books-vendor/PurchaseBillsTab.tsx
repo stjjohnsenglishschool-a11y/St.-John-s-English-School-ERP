@@ -108,6 +108,7 @@ export default function PurchaseBillsTab({
   onPrint,
   setToast,
 }: PurchaseBillsTabProps) {
+  const isOther = state.moduleKey === 'other_vendor';
   const [search, setSearch] = useState('');
   const [vendorFilter, setVendorFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -350,7 +351,7 @@ export default function PurchaseBillsTab({
     if (!file || !billForm) return;
     setUploadingAttachment(true);
     try {
-      const url = await uploadBooksVendorAttachment(file, 'bills');
+      const url = await uploadBooksVendorAttachment(file, 'bills', state.moduleKey);
       setBillForm({ ...billForm, bill_attachment_url: url });
       setToast('Invoice file attached.');
     } catch {
@@ -409,7 +410,7 @@ export default function PurchaseBillsTab({
       const vendorObj = state.vendors.find((v) => v.vendor_id === billForm.vendor_id);
       const payload: BookPurchaseBill = {
         bill_id: billForm.bill_id || generateUuid(),
-        internal_bill_no: billForm.internal_bill_no || `SB-${Date.now().toString().slice(-6)}`,
+        internal_bill_no: billForm.internal_bill_no || `${isOther ? 'OB' : 'SB'}-${Date.now().toString().slice(-6)}`,
         vendor_bill_no: cleanBillNo,
         bill_date: billForm.bill_date,
         academic_year: billForm.academic_year || effectiveSession,
@@ -431,12 +432,17 @@ export default function PurchaseBillsTab({
         created_at: billForm.created_at,
       };
 
-      const res = await savePurchaseBillRecord(payload, state.bills, {
-        vendors: state.vendors,
-        payments: state.payments,
-        returns: state.returns,
-        creditAdjustments: state.creditAdjustments,
-      });
+      const res = await savePurchaseBillRecord(
+        payload,
+        state.bills,
+        {
+          vendors: state.vendors,
+          payments: state.payments,
+          returns: state.returns,
+          creditAdjustments: state.creditAdjustments,
+        },
+        state.moduleKey
+      );
 
       const logs = await appendAuditLog(
         {
@@ -453,7 +459,8 @@ export default function PurchaseBillsTab({
           old_values: editingOriginalBill ? (editingOriginalBill as any) : null,
           new_values: payload as any,
         },
-        state.auditLogs
+        state.auditLogs,
+        state.moduleKey
       );
 
       setState((prev) => ({
@@ -492,7 +499,8 @@ export default function PurchaseBillsTab({
           performed_role: currentUserRole,
           old_values: deleteBillTarget.bill as any,
         },
-        state.auditLogs
+        state.auditLogs,
+        state.moduleKey
       );
 
       setState((prev) => ({
@@ -511,7 +519,8 @@ export default function PurchaseBillsTab({
   };
 
   const handleExportBillsXlsx = async () => {
-    await exportToXlsx(`Books_Purchase_Bills_${academicYear || 'All'}.xlsx`, [
+    const filePrefix = isOther ? 'Other_Purchase_Bills' : 'Books_Purchase_Bills';
+    await exportToXlsx(`${filePrefix}_${academicYear || 'All'}.xlsx`, [
       {
         name: 'Purchase Bills',
         headers: [
@@ -578,8 +587,9 @@ export default function PurchaseBillsTab({
   };
 
   const handleExportBillsCsv = () => {
+    const filePrefix = isOther ? 'Other_Purchase_Bills' : 'Books_Purchase_Bills';
     exportToCsv(
-      `Books_Purchase_Bills_${academicYear || 'All'}.csv`,
+      `${filePrefix}_${academicYear || 'All'}.csv`,
       [
         'SL No.',
         'Vendor Name',
@@ -738,19 +748,21 @@ export default function PurchaseBillsTab({
               >
                 <Edit3 className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={() => setPayBillId(s.bill_id)}
-                className="inline-flex items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-1 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100"
-                title="Add Installment Payment"
-              >
-                <CreditCard className="h-3 w-3" /> Pay
-              </button>
+              {toPaise(s.due_amount) > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPayBillId(s.bill_id)}
+                  className="inline-flex items-center gap-0.5 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-1 text-[10px] font-bold text-emerald-700 hover:bg-emerald-100"
+                  title="Add Installment Payment"
+                >
+                  <CreditCard className="h-3 w-3" /> Pay
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setReturnBillId(s.bill_id)}
                 className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-1.5 py-1 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100"
-                title="Record Book Return"
+                title={isOther ? 'Record Goods Return' : 'Record Book Return'}
               >
                 <RotateCcw className="h-3 w-3" /> Return
               </button>
@@ -1315,7 +1327,11 @@ export default function PurchaseBillsTab({
                 <input
                   value={billForm.remarks}
                   onChange={(e) => setBillForm({ ...billForm, remarks: e.target.value })}
-                  placeholder="Optional note (e.g., Nursery–Class VIII Textbooks)"
+                  placeholder={
+                    isOther
+                      ? 'Optional note (e.g., Exercise Books / Stationery)'
+                      : 'Optional note (e.g., Nursery–Class VIII Textbooks)'
+                  }
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </label>
@@ -1511,7 +1527,7 @@ export default function PurchaseBillsTab({
               {viewSummary.returns.length > 0 && (
                 <div>
                   <h4 className="mb-1.5 font-bold text-slate-800">
-                    Book Returns ({viewSummary.returns.length})
+                    {isOther ? 'Goods Returns' : 'Book Returns'} ({viewSummary.returns.length})
                   </h4>
                   <div className="overflow-x-auto rounded-lg border border-slate-200">
                     <table className="w-full text-left text-[11px]">
@@ -1645,7 +1661,7 @@ export default function PurchaseBillsTab({
             {(deleteBillTarget.payments.length > 0 || deleteBillTarget.returns.length > 0) && (
               <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900">
                 This bill also has {deleteBillTarget.payments.length} payment installment(s) and{' '}
-                {deleteBillTarget.returns.length} book return(s), which will also be removed.
+                {deleteBillTarget.returns.length} {isOther ? 'goods return(s)' : 'book return(s)'}, which will also be removed.
               </div>
             )}
             <div className="mt-4 flex justify-end gap-2">

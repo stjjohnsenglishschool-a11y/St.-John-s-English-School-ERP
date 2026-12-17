@@ -114,7 +114,7 @@ export function AddPaymentModal({
     if (!file) return;
     setUploading(true);
     try {
-      const url = await uploadBooksVendorAttachment(file, 'payments');
+      const url = await uploadBooksVendorAttachment(file, 'payments', state.moduleKey);
       setReceiptUrl(url);
       setToast('Payment receipt attached.');
     } catch {
@@ -179,12 +179,17 @@ export function AddPaymentModal({
         created_by: editingPayment?.created_by || currentUserName,
       };
 
-      const res = await saveBillPaymentRecord(payload, state.payments, {
-        bills: state.bills,
-        vendors: state.vendors,
-        returns: state.returns,
-        creditAdjustments: state.creditAdjustments,
-      });
+      const res = await saveBillPaymentRecord(
+        payload,
+        state.payments,
+        {
+          bills: state.bills,
+          vendors: state.vendors,
+          returns: state.returns,
+          creditAdjustments: state.creditAdjustments,
+        },
+        state.moduleKey
+      );
 
       const logs = await appendAuditLog(
         {
@@ -197,7 +202,8 @@ export function AddPaymentModal({
           old_values: editingPayment ? (editingPayment as any) : null,
           new_values: payload as any,
         },
-        state.auditLogs
+        state.auditLogs,
+        state.moduleKey
       );
 
       setState((prev) => ({
@@ -447,13 +453,15 @@ export function AddReturnModal({
   onClose,
   setToast,
 }: AddReturnModalProps) {
+  const isOther = state.moduleKey === 'other_vendor';
+  const defaultReason = isOther ? 'Damaged / Surplus Goods Returned' : 'Unsold Session Surplus Books';
   const [returnDate, setReturnDate] = useState(todayISO());
   const [qty, setQty] = useState('0');
   const [grossRet, setGrossRet] = useState('');
   const [discPct, setDiscPct] = useState('');
   const [finalCredit, setFinalCredit] = useState('');
   const [creditNoteNo, setCreditNoteNo] = useState('');
-  const [reason, setReason] = useState('Unsold Session Surplus Books');
+  const [reason, setReason] = useState(defaultReason);
   const [approvalStatus, setApprovalStatus] = useState<ReturnApprovalStatus>('Approved');
   const [remarks, setRemarks] = useState('');
   const [docUrl, setDocUrl] = useState('');
@@ -468,11 +476,11 @@ export function AddReturnModal({
     setDiscPct(String(billSummary.discount_percentage || 0));
     setFinalCredit('');
     setCreditNoteNo('');
-    setReason('Unsold Session Surplus Books');
+    setReason(defaultReason);
     setApprovalStatus(canAuthorizeOverride ? 'Approved' : 'Pending');
     setRemarks('');
     setDocUrl('');
-  }, [billSummary, canAuthorizeOverride]);
+  }, [billSummary, canAuthorizeOverride, defaultReason]);
 
   if (!billSummary) return null;
 
@@ -494,7 +502,7 @@ export function AddReturnModal({
     if (!file) return;
     setUploading(true);
     try {
-      const url = await uploadBooksVendorAttachment(file, 'returns');
+      const url = await uploadBooksVendorAttachment(file, 'returns', state.moduleKey);
       setDocUrl(url);
       setToast('Supporting return document uploaded.');
     } catch {
@@ -536,24 +544,30 @@ export function AddReturnModal({
         created_by: currentUserName,
       };
 
-      const res = await saveBillReturnRecord(payload, state.returns, {
-        bills: state.bills,
-        vendors: state.vendors,
-        payments: state.payments,
-        creditAdjustments: state.creditAdjustments,
-      });
+      const res = await saveBillReturnRecord(
+        payload,
+        state.returns,
+        {
+          bills: state.bills,
+          vendors: state.vendors,
+          payments: state.payments,
+          creditAdjustments: state.creditAdjustments,
+        },
+        state.moduleKey
+      );
 
       const logs = await appendAuditLog(
         {
           entity_type: 'return',
           entity_id: payload.return_id,
-          action: 'CREATE_BOOK_RETURN',
+          action: isOther ? 'CREATE_GOODS_RETURN' : 'CREATE_BOOK_RETURN',
           performed_by: currentUserName,
           performed_role: currentUserRole,
           reason: payload.return_reason,
           new_values: payload as any,
         },
-        state.auditLogs
+        state.auditLogs,
+        state.moduleKey
       );
 
       setState((prev) => ({
@@ -562,10 +576,11 @@ export function AddReturnModal({
         bills: res.bills,
         auditLogs: logs,
       }));
+      const retWord = isOther ? 'goods return' : 'book return';
       setToast(
         approvalStatus === 'Approved'
-          ? `Approved book return of ${formatINR(creditVal, true)} applied to Bill ${billSummary.bill_number}.`
-          : `Saved book return (${approvalStatus}) for Bill ${billSummary.bill_number}.`
+          ? `Approved ${retWord} of ${formatINR(creditVal, true)} applied to Bill ${billSummary.bill_number}.`
+          : `Saved ${retWord} (${approvalStatus}) for Bill ${billSummary.bill_number}.`
       );
       onClose();
     } finally {
@@ -590,7 +605,9 @@ export function AddReturnModal({
       >
         <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3.5">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Record Book Return Against Bill</h3>
+            <h3 className="text-sm font-bold text-slate-900">
+              Record {isOther ? 'Goods Return' : 'Book Return'} Against Bill
+            </h3>
             <p className="text-[11px] text-slate-500">
               {billSummary.vendor_name} · Original Bill{' '}
               <span className="font-mono font-semibold">{billSummary.bill_number}</span> · Current Due:{' '}
@@ -615,7 +632,9 @@ export function AddReturnModal({
           </label>
 
           <label className="block">
-            <span className="font-semibold text-slate-700">Returned Book Quantity (Pcs) *</span>
+            <span className="font-semibold text-slate-700">
+              Returned {isOther ? 'Item' : 'Book'} Quantity (Pcs) *
+            </span>
             <input
               type="number"
               min="0"
@@ -756,7 +775,7 @@ export function AddReturnModal({
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b213d] px-4 py-2 font-bold text-white hover:bg-[#143763] disabled:opacity-50"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            {saving ? 'Saving...' : 'Save Book Return'}
+            {saving ? 'Saving...' : isOther ? 'Save Goods Return' : 'Save Book Return'}
           </button>
         </div>
       </form>

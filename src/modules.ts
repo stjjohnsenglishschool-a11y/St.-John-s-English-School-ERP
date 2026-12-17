@@ -87,6 +87,7 @@ export const ALL_SUBMENU_MODULES = [
   { key: 'income_master', label: 'Income (Legacy)', group: 'Finance' },
   { key: 'salary_slip', label: 'Salary / Payroll', group: 'Finance' },
   { key: 'books_vendor', label: 'Books Vendor', group: 'Finance' },
+  { key: 'other_vendor', label: 'Other Vendor', group: 'Finance' },
   { key: 'leave_application', label: 'Leave Application', group: 'HR' },
   { key: 'leave_balance', label: 'Leave Balance', group: 'HR' },
   { key: 'leave_ledger', label: 'Leave Ledger', group: 'HR' },
@@ -405,7 +406,7 @@ export const modules: Record<string, Module> = {
         password: 'principal123',
         department: 'Management',
         role: 'principal',
-        allowed_modules: ['school_master', 'department_master', 'class_master', 'student_master', 'employee_master', 'student_attendance', 'employee_attendance', 'fees_collection', 'books_vendor', 'notice_automation'],
+        allowed_modules: ['school_master', 'department_master', 'class_master', 'student_master', 'employee_master', 'student_attendance', 'employee_attendance', 'fees_collection', 'books_vendor', 'other_vendor', 'notice_automation'],
         status: 'active',
         is_active: true,
       },
@@ -425,7 +426,7 @@ export const modules: Record<string, Module> = {
         password: 'accounts123',
         department: 'Accounts & Finance',
         role: 'accounts',
-        allowed_modules: ['fees_collection', 'expense_master', 'income_master', 'salary_slip', 'books_vendor', 'vendor_master'],
+        allowed_modules: ['fees_collection', 'expense_master', 'income_master', 'salary_slip', 'books_vendor', 'other_vendor', 'vendor_master'],
         status: 'active',
         is_active: true,
       },
@@ -560,20 +561,38 @@ export const modules: Record<string, Module> = {
     group: 'Finance',
     table: 'expense_master',
     primaryKey: 'expense_id',
-    description: 'School expenditure, vendors and approvals',
+    description: 'School expenditure by category, subcategory, vendor, voucher and category-wise ledger',
     fields: [
       f('expense_date', 'Expense date', 'date', true),
-      f('expense_category', 'Expense category'),
+      f('expense_category', 'Expense category', 'select', true, [
+        'Office & Administration',
+        'Sports & Games',
+        'Annual Programme & Cultural Events',
+        'Academics & Classroom',
+        'Utilities & Campus Bills',
+        'Building Repairs & Maintenance',
+        'Housekeeping, Sanitation & Security',
+        'Library & Laboratories',
+        'IT, Software & ERP',
+        'Festivals & School Celebrations',
+        'Transport & Conveyance',
+        'Staff Welfare & Training',
+        'Statutory, Affiliation & Bank Charges',
+        'Miscellaneous & Contingency',
+      ]),
+      f('expense_subcategory', 'Subcategory'),
+      f('voucher_no', 'Voucher / Bill No'),
       f('description', 'Description', 'textarea'),
       f('amount', 'Amount', 'number', true),
       f('payment_mode', 'Payment mode', 'select', false, ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Cheque']),
       rel('vendor_id', 'Vendor', 'vendor_master', 'vendor_id', 'vendor_name'),
       f('vendor_name', 'Vendor name'),
+      f('paid_to', 'Paid to'),
       f('approved_by', 'Approved by'),
-      f('status', 'Status', 'select', false, ['draft', 'pending', 'approved', 'rejected', 'paid']),
+      f('status', 'Status', 'select', false, ['paid', 'approved', 'pending', 'draft', 'rejected']),
       f('remarks', 'Remarks', 'textarea'),
     ],
-    columns: ['expense_date', 'expense_category', 'vendor_name', 'amount', 'payment_mode', 'status'],
+    columns: ['expense_date', 'expense_category', 'expense_subcategory', 'vendor_name', 'amount', 'payment_mode', 'status'],
   },
   'income_master': {
     title: 'income_master',
@@ -681,7 +700,16 @@ export const modules: Record<string, Module> = {
     group: 'Finance',
     table: 'book_vendors',
     primaryKey: 'vendor_id',
-    description: 'School book procurement, vendor agreements, PO, GRN, billing, installments, returns & existing bill credit adjustments',
+    description: 'Bill-wise books vendor purchase register, installment payments, book returns & vendor ledger',
+    fields: [],
+    columns: ['vendor_code', 'vendor_name', 'vendor_type', 'mobile', 'status'],
+  },
+  'other_vendor': {
+    title: 'other_vendor',
+    group: 'Finance',
+    table: 'other_vendors',
+    primaryKey: 'vendor_id',
+    description: 'Exercise books, stationery, uniform, printing & general vendor bills, installment payments, returns & ledger',
     fields: [],
     columns: ['vendor_code', 'vendor_name', 'vendor_type', 'mobile', 'status'],
   },
@@ -1087,7 +1115,7 @@ export const navGroups: NavGroup[] = [
   group('Finance', [
     {
       label: 'Financial Operations',
-      items: ['fees_collection', 'expense_master', 'salary_slip', 'books_vendor'],
+      items: ['fees_collection', 'expense_master', 'salary_slip', 'books_vendor', 'other_vendor'],
     },
   ]),
   group('HR', [
@@ -1152,6 +1180,7 @@ export const label = (key: string) => {
   if (key === 'income_master') return 'Income (Legacy)'
   if (key === 'salary_slip') return 'Salary / Payroll'
   if (key === 'books_vendor') return 'Books Vendor'
+  if (key === 'other_vendor') return 'Other Vendor'
   if (key === 'leave_application') return 'Leave Application'
   if (key === 'leave_balance') return 'Leave Balance'
   if (key === 'leave_ledger') return 'Leave Ledger'

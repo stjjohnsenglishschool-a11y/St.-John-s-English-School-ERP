@@ -62,6 +62,7 @@ export default function LedgerAndReportsTab({
   onSelectVendorId,
   onPrint,
 }: LedgerAndReportsTabProps) {
+  const isOther = state.moduleKey === 'other_vendor';
   const [subView, setSubView] = useState<'ledger' | 'reports'>('ledger');
   const [ledgerAllSessions, setLedgerAllSessions] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
@@ -69,6 +70,20 @@ export default function LedgerAndReportsTab({
 
   const [reportKey, setReportKey] = useState<ReportKey>('all_purchase_register');
   const [reportVendorId, setReportVendorId] = useState('');
+
+  const reportOptions = useMemo(
+    () =>
+      REPORT_OPTIONS.map((r) =>
+        r.id === 'book_return_register' && isOther
+          ? {
+              ...r,
+              label: '5. Goods Return Register',
+              desc: 'Returned item quantities, credit notes, approval status & return credit',
+            }
+          : r
+      ),
+    [isOther]
+  );
 
   const activeVendorId =
     selectedVendorId || state.vendors.find((v) => v.is_active)?.vendor_id || state.vendors[0]?.vendor_id || '';
@@ -88,8 +103,9 @@ export default function LedgerAndReportsTab({
       payments: state.payments,
       returns: state.returns,
       creditAdjustments: state.creditAdjustments,
+      returnLabel: isOther ? 'Goods Return' : 'Book Return',
     });
-  }, [activeVendorId, ledgerAllSessions, academicYear, billSummaries, state.payments, state.returns, state.creditAdjustments]);
+  }, [activeVendorId, ledgerAllSessions, academicYear, billSummaries, state.payments, state.returns, state.creditAdjustments, isOther]);
 
   const filteredLedgerRows = useMemo(() => {
     return rawLedgerRows.filter((r) => {
@@ -127,7 +143,8 @@ export default function LedgerAndReportsTab({
 
   const handleExportLedgerXlsx = async () => {
     if (!activeVendor) return;
-    await exportToXlsx(`Vendor_Ledger_${activeVendor.vendor_name.replace(/\s+/g, '_')}.xlsx`, [
+    const prefix = isOther ? 'Other_Vendor_Ledger' : 'Vendor_Ledger';
+    await exportToXlsx(`${prefix}_${activeVendor.vendor_name.replace(/\s+/g, '_')}.xlsx`, [
       {
         name: 'Vendor Ledger',
         headers: [
@@ -158,8 +175,9 @@ export default function LedgerAndReportsTab({
 
   const handleExportLedgerCsv = () => {
     if (!activeVendor) return;
+    const prefix = isOther ? 'Other_Vendor_Ledger' : 'Vendor_Ledger';
     exportToCsv(
-      `Vendor_Ledger_${activeVendor.vendor_name.replace(/\s+/g, '_')}.csv`,
+      `${prefix}_${activeVendor.vendor_name.replace(/\s+/g, '_')}.csv`,
       ['Date', 'Entry Type', 'Ref No', 'Mode', 'Bank', 'Narration', 'Debit', 'Credit', 'Balance'],
       filteredLedgerRows.map((r) => [
         formatDateIN(r.entry_date),
@@ -177,8 +195,9 @@ export default function LedgerAndReportsTab({
 
   const handleExportLedgerPdf = () => {
     if (!activeVendor) return;
+    const prefix = isOther ? 'Other_Vendor_Ledger' : 'Vendor_Ledger';
     exportReportToPdf({
-      filename: `Vendor_Ledger_${activeVendor.vendor_name.replace(/\s+/g, '_')}.pdf`,
+      filename: `${prefix}_${activeVendor.vendor_name.replace(/\s+/g, '_')}.pdf`,
       title: `Vendor Ledger: ${activeVendor.vendor_name}`,
       subtitle: `Session: ${ledgerAllSessions ? 'All Sessions' : academicYear} | Closing Balance: ${formatINR(
         ledgerSummary.closingBalance,
@@ -230,7 +249,7 @@ export default function LedgerAndReportsTab({
       (b) => matchSession(b.academic_year) && matchVendor(b.vendor_id) && matchDate(b.bill_date)
     );
 
-    const spec = REPORT_OPTIONS.find((r) => r.id === reportKey)!;
+    const spec = reportOptions.find((r) => r.id === reportKey)!;
 
     if (reportKey === 'all_purchase_register' || reportKey === 'bill_outstanding' || reportKey === 'fully_paid_bills' || reportKey === 'unpaid_partial_bills') {
       const filtered =
@@ -392,7 +411,7 @@ export default function LedgerAndReportsTab({
         .filter((r) => r.approval_status === 'Approved')
         .reduce((s, r) => s + toPaise(r.return_credit_amount), 0);
       return {
-        title: 'Book Return Register',
+        title: isOther ? 'Goods Return Register' : 'Book Return Register',
         subtitle: `Session: ${academicYear} | Entries: ${rets.length}`,
         headers: ['Return Date', 'Vendor', 'Bill No', 'Credit Note', 'Qty (Pcs)', 'Reason', 'Approval', 'Credit Amount'],
         rows: rets.map((r) => {
@@ -462,6 +481,8 @@ export default function LedgerAndReportsTab({
     state.returns,
     summaryMap,
     vendorMap,
+    reportOptions,
+    isOther,
   ]);
 
   const numericColSet = useMemo(() => {
@@ -740,7 +761,7 @@ export default function LedgerAndReportsTab({
                 onChange={(e) => setReportKey(e.target.value as ReportKey)}
                 className="h-9 rounded-lg border border-slate-300 bg-white px-3 font-bold text-slate-900"
               >
-                {REPORT_OPTIONS.map((r) => (
+                {reportOptions.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.label}
                   </option>
@@ -765,7 +786,7 @@ export default function LedgerAndReportsTab({
               <button
                 type="button"
                 onClick={() =>
-                  void exportToXlsx(`${reportKey}_${academicYear}.xlsx`, [
+                  void exportToXlsx(`${isOther ? 'other_' : ''}${reportKey}_${academicYear}.xlsx`, [
                     {
                       name: reportData.title.slice(0, 30),
                       headers: reportData.headers,
@@ -783,7 +804,7 @@ export default function LedgerAndReportsTab({
                 type="button"
                 onClick={() =>
                   exportToCsv(
-                    `${reportKey}_${academicYear}.csv`,
+                    `${isOther ? 'other_' : ''}${reportKey}_${academicYear}.csv`,
                     reportData.headers,
                     reportData.totalsRow
                       ? [...reportData.rows, reportData.totalsRow]
@@ -798,7 +819,7 @@ export default function LedgerAndReportsTab({
                 type="button"
                 onClick={() =>
                   exportReportToPdf({
-                    filename: `${reportKey}_${academicYear}.pdf`,
+                    filename: `${isOther ? 'other_' : ''}${reportKey}_${academicYear}.pdf`,
                     title: reportData.title,
                     subtitle: reportData.subtitle,
                     headers: reportData.headers,

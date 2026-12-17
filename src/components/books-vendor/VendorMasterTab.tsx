@@ -51,6 +51,7 @@ export default function VendorMasterTab({
   onOpenVendorLedger,
   setToast,
 }: VendorMasterTabProps) {
+  const isOther = state.moduleKey === 'other_vendor';
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Active' | 'Inactive'>('ALL');
   const [syncingMaster, setSyncingMaster] = useState(false);
@@ -59,6 +60,23 @@ export default function VendorMasterTab({
   const [viewVendor, setViewVendor] = useState<BookVendor | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<BookVendor | null>(null);
   const [deletingVendor, setDeletingVendor] = useState(false);
+
+  const vendorTypeOptions = isOther
+    ? [
+        'Exercise Books',
+        'Stationery',
+        'Uniforms',
+        'Printing',
+        'Furniture',
+        'IT & Lab',
+        'Maintenance',
+        'Distributor',
+        'Wholesaler',
+        'Retailer',
+        'Authorized Dealer',
+        'Other Supplier',
+      ]
+    : ['Publisher', 'Distributor', 'Wholesaler', 'Retailer', 'Authorized Dealer', 'Other Supplier'];
 
   const vendorStatsMap = useMemo(() => {
     const map = new Map<string, { bills: number; netPurchase: number; due: number }>();
@@ -97,7 +115,7 @@ export default function VendorMasterTab({
   const handleSyncFromSchoolMaster = async () => {
     setSyncingMaster(true);
     try {
-      const { list, addedCount } = await syncSchoolVendorMaster(state.vendors);
+      const { list, addedCount } = await syncSchoolVendorMaster(state.vendors, state.moduleKey);
       setState((prev) => ({ ...prev, vendors: list }));
       setToast(
         addedCount > 0
@@ -114,9 +132,9 @@ export default function VendorMasterTab({
   const handleOpenAdd = () => {
     setEditModal({
       vendor_id: '',
-      vendor_code: `BV-${String(state.vendors.length + 1).padStart(4, '0')}`,
+      vendor_code: `${isOther ? 'OV' : 'BV'}-${String(state.vendors.length + 1).padStart(4, '0')}`,
       vendor_name: '',
-      vendor_type: 'Distributor',
+      vendor_type: isOther ? 'Exercise Books' : 'Distributor',
       contact_person: '',
       mobile: '',
       email: '',
@@ -161,7 +179,7 @@ export default function VendorMasterTab({
       status: editModal.is_active ? 'Active' : 'Inactive',
     };
 
-    const res = await saveVendorRecord(payload, state.vendors);
+    const res = await saveVendorRecord(payload, state.vendors, state.moduleKey);
     const logs = await appendAuditLog(
       {
         entity_type: 'vendor',
@@ -171,7 +189,8 @@ export default function VendorMasterTab({
         performed_role: currentUserRole,
         new_values: payload as any,
       },
-      state.auditLogs
+      state.auditLogs,
+      state.moduleKey
     );
 
     setState((prev) => ({ ...prev, vendors: res.list, auditLogs: logs }));
@@ -190,7 +209,7 @@ export default function VendorMasterTab({
       is_active: nextActive,
       status: nextActive ? 'Active' : 'Inactive',
     };
-    const res = await saveVendorRecord(updated, state.vendors);
+    const res = await saveVendorRecord(updated, state.vendors, state.moduleKey);
     const logs = await appendAuditLog(
       {
         entity_type: 'vendor',
@@ -201,7 +220,8 @@ export default function VendorMasterTab({
         old_values: { is_active: v.is_active },
         new_values: { is_active: nextActive },
       },
-      state.auditLogs
+      state.auditLogs,
+      state.moduleKey
     );
     setState((prev) => ({ ...prev, vendors: res.list, auditLogs: logs }));
     setToast(`${updated.vendor_name} marked as ${updated.status}.`);
@@ -226,7 +246,8 @@ export default function VendorMasterTab({
           performed_role: currentUserRole,
           old_values: deleteTarget as any,
         },
-        state.auditLogs
+        state.auditLogs,
+        state.moduleKey
       );
       setState((prev) => ({ ...prev, vendors: res.list!, auditLogs: logs }));
       setToast(`Deleted vendor ${deleteTarget.vendor_name} from Supabase and local register.`);
@@ -265,15 +286,17 @@ export default function VendorMasterTab({
         <div className="flex flex-wrap items-center gap-2">
           {canEditFinance && (
             <>
-              <button
-                type="button"
-                onClick={() => void handleSyncFromSchoolMaster()}
-                disabled={syncingMaster}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${syncingMaster ? 'animate-spin' : ''}`} />
-                Sync Existing School Vendors
-              </button>
+              {!isOther && (
+                <button
+                  type="button"
+                  onClick={() => void handleSyncFromSchoolMaster()}
+                  disabled={syncingMaster}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingMaster ? 'animate-spin' : ''}`} />
+                  Sync Existing School Vendors
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleOpenAdd}
@@ -308,7 +331,9 @@ export default function VendorMasterTab({
               {filteredVendors.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
-                    No vendors match your filter. Click &ldquo;Add Vendor&rdquo; or &ldquo;Sync Existing School Vendors&rdquo;.
+                    {isOther
+                      ? 'No suppliers match your filter. Click "Add Vendor" to register an Exercise Book or Stationery supplier.'
+                      : 'No vendors match your filter. Click "Add Vendor" or "Sync Existing School Vendors".'}
                   </td>
                 </tr>
               ) : (
@@ -442,7 +467,11 @@ export default function VendorMasterTab({
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  {editModal.vendor_id ? 'Edit Vendor Master' : 'Add New Book Vendor'}
+                  {editModal.vendor_id
+                    ? 'Edit Vendor Master'
+                    : isOther
+                    ? 'Add New Other Vendor (Exercise / Supplier)'
+                    : 'Add New Book Vendor'}
                 </h3>
                 {editModal.vendor_id && (
                   <p className="font-mono text-[10px] text-slate-500">Vendor ID: {editModal.vendor_id}</p>
@@ -464,7 +493,7 @@ export default function VendorMasterTab({
                   required
                   value={editModal.vendor_name}
                   onChange={(e) => setEditModal({ ...editModal, vendor_name: e.target.value })}
-                  placeholder="e.g., Oxford Book House"
+                  placeholder={isOther ? 'e.g., Bengal Exercise House' : 'e.g., Oxford Book House'}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </label>
@@ -478,13 +507,11 @@ export default function VendorMasterTab({
                   }
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
                 >
-                  {['Publisher', 'Distributor', 'Wholesaler', 'Retailer', 'Authorized Dealer', 'Other Supplier'].map(
-                    (t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    )
-                  )}
+                  {vendorTypeOptions.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
                 </select>
               </label>
 

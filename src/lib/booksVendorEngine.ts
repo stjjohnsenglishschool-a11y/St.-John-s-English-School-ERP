@@ -412,8 +412,9 @@ export function buildVendorLedger(params: {
   payments: BookBillPayment[];
   returns: BookBillReturn[];
   creditAdjustments: BookVendorCreditAdjustment[];
+  returnLabel?: 'Book Return' | 'Goods Return';
 }): VendorLedgerRow[] {
-  const { vendorId, academicYear, billSummaries, payments, returns, creditAdjustments } = params;
+  const { vendorId, academicYear, billSummaries, payments, returns, creditAdjustments, returnLabel = 'Book Return' } = params;
   const billMap = new Map(billSummaries.map((s) => [s.bill_id, s]));
 
   const entries: Omit<VendorLedgerRow, 'running_balance'>[] = [];
@@ -480,7 +481,7 @@ export function buildVendorLedger(params: {
       vendor_name: bill.vendor_name,
       academic_year: r.academic_year,
       entry_date: r.return_date,
-      entry_type: isApproved ? 'Book Return (Approved)' : 'Book Return (Pending)',
+      entry_type: isApproved ? `${returnLabel} (Approved)` : `${returnLabel} (Pending)`,
       bill_id: r.bill_id,
       reference_no: r.credit_note_number || `RET-${bill.bill_number}`,
       payment_mode: '—',
