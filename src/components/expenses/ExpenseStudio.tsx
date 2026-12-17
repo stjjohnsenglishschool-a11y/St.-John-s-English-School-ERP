@@ -1952,8 +1952,8 @@ function ExpenseFormModal({
   );
   const [category, setCategory] = useState(defaultCat);
   const [subcategory, setSubcategory] = useState(defaultSub);
-  const [voucherNo, setVoucherNo] = useState(
-    initialRow?.voucher_no || (isEdit ? '' : generateExpenseVoucherNo(existingExpenses))
+  const [voucherNo] = useState(
+    () => initialRow?.voucher_no || generateExpenseVoucherNo(existingExpenses)
   );
   const [billNo, setBillNo] = useState(initialRow?.bill_no || '');
   const [amount, setAmount] = useState(
@@ -2166,12 +2166,16 @@ function ExpenseFormModal({
           </div>
 
           <div className="field">
-            <label>Voucher Number</label>
+            <label>Voucher Number (Auto-generated)</label>
             <input
               type="text"
               value={voucherNo}
-              onChange={(e) => setVoucherNo(e.target.value)}
-              placeholder="EXP-2026-0001"
+              readOnly
+              disabled
+              aria-readonly="true"
+              title="Voucher Number is auto-generated and cannot be edited"
+              className="cursor-not-allowed font-mono font-semibold"
+              placeholder="Auto-generated"
             />
           </div>
 
